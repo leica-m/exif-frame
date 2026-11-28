@@ -419,7 +419,7 @@
     </div>
 
     <div class="row" id="applyMemoRow" style="margin-top:8px" hidden>
-      <button class="sub-btn" id="applyMemoBtn" type="button">모든 사진에 이 메모 적용</button>
+      <button class="sub-btn" id="applyMemoBtn" type="button">모든 사진에 텍스트 일괄 적용</button>
     </div>
   </section>
 
@@ -449,15 +449,15 @@
     <h3 id="batchTitle">일괄 저장</h3>
     <p class="sub2" id="batchInfo"></p>
     <div class="bar" id="batchBar"><i id="batchFill"></i></div>
-    <div class="grid" id="batchGrid" hidden></div>
-    <div class="longpress" id="batchTip" hidden>
-      iPhone은 <b>이미지를 길게 눌러</b> → <b>‘사진에 추가’</b>를 누르면 사진 앱에 저장됩니다.
-      각 이미지의 <b>저장</b> 버튼은 파일로 내려받습니다.
-    </div>
     <div class="acts" id="batchActs" hidden>
       <button type="button" class="go" id="batchShareBtn">한 번에 공유</button>
       <button type="button" id="batchDownloadBtn">전체 다운로드</button>
       <button type="button" id="batchCloseBtn">닫기</button>
+    </div>
+    <div class="grid" id="batchGrid" hidden></div>
+    <div class="longpress" id="batchTip" hidden>
+      iPhone은 <b>이미지를 길게 눌러</b> → <b>‘사진에 추가’</b>를 누르면 사진 앱에 저장됩니다.
+      각 이미지의 <b>저장</b> 버튼은 파일로 내려받습니다.
     </div>
     <div class="acts" id="batchCancelWrap">
       <button type="button" id="batchCancelBtn">생성 취소</button>
@@ -2556,9 +2556,18 @@
   els.applyMemoBtn.addEventListener('click', function(){
     var item = current();
     if (!item || state.items.length < 2) return;
-    var memo = els.memo.value;
-    for (var i = 0; i < state.items.length; i++) state.items[i].memo = memo;
-    toast(state.items.length + '장에 같은 메모를 적용했습니다');
+    var text1 = els.line1.value, text2 = els.line2.value, date = els.date.value, memo = els.memo.value;
+    for (var i = 0; i < state.items.length; i++){
+      var it = state.items[i];
+      it.text1 = text1; it.text1Edited = true;
+      it.text2 = text2; it.text2Edited = true;
+      it.date = date; it.dateEdited = true;
+      it.memo = memo;
+    }
+    syncLogoStyleUI();
+    scheduleRender();
+    updateMemoHint();
+    toast(state.items.length + '장에 같은 텍스트(카메라·정보·날짜·메모)를 적용했습니다');
   });
 
   els.toggles.addEventListener('click', function(e){
