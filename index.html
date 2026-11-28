@@ -788,9 +788,11 @@
     var img = item && item.img;
     if (!img) return null;
     var pw = img.width, ph = img.height;
-    var short = Math.min(pw, ph);
-    var p = Math.round(short * state.border / 100);
-    var E = Math.round(short * state.bottom / 100);
+    // 원본 비율: 여백·하단 여백을 가로 폭(pw) 기준으로 계산 → 가로/세로 사진이 같은 열 폭에 놓일 때
+    // 테두리 두께·하단 여백 높이·글씨 크기가 똑같이 보인다. (다른 비율은 짧은 변 기준 유지)
+    var basis = state.ratio === 'orig' ? pw : Math.min(pw, ph);
+    var p = Math.round(basis * state.border / 100);
+    var E = Math.round(basis * state.bottom / 100);
 
     var W, H, cx, cy, cw, ch, sx, sy, sw, sh;
 
