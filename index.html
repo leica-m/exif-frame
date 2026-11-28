@@ -1527,7 +1527,15 @@
       measureBlock(k);
     }
 
-    var top = L.bottomY + Math.max((bottomH - blockH) / 2, bottomH * 0.09);
+    // 문구는 하단 여백의 한가운데가 아니라 사진 바로 아래 고정 간격에 붙인다.
+    //  - idealTop: 사진 아래 여백 W×0.026 (가로 폭 기준 → 가로/세로 원본 사진에서 간격이 똑같다)
+    //  - 아래에 그만큼 숨통(0.052W)이 남지 않는 좁은 여백에서는 지금처럼 가운데 정렬
+    //  - 여백이 아무리 커도 캔버스 밖으로 넘치지 않게 H - blockH - 0.015W 로 한 번 더 막는다
+    var idealTop = L.bottomY + Math.round(L.W * 0.026);
+    var centerTop = L.bottomY + Math.max((bottomH - blockH) / 2, bottomH * 0.09);
+    var top = (bottomH - blockH >= Math.round(L.W * 0.052))
+      ? Math.min(idealTop, L.H - blockH - Math.round(L.W * 0.015))
+      : centerTop;
     if (top < L.bottomY) top = L.bottomY;
 
     // 확정된 크기에서도 폭을 넘는 문구는 줄이거나 말줄임 처리
