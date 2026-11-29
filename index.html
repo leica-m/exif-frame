@@ -813,6 +813,7 @@
   var SIDE_MIN    = 0.016;   // 아무리 긴 문구라도 짧은 변의 1.6% 아래로는 줄이지 않는다(깨알 글씨 방지)
   var SIDE_TRACK  = 0.16;    // 자간(em) — 인쇄물 같은 넓은 자간
   var SIDE_GUTTER = 1.62;    // 글자 높이 + 사진과의 간격이 차지하는 테두리 폭 배수
+  var SIDE_GAP    = 0.35;    // 사진 경계에서 글자 잉크까지의 간격 (글자 크기 배수) — 테두리 폭과 무관하게 고정
 
   // buildLayout(미리보기·저장 모두)에서 글자 폭을 재기 위한 캔버스
   var sideMeasure = document.createElement('canvas').getContext('2d');
@@ -1593,8 +1594,8 @@
     var fs = L.sideFs;
     var ink = isDark(state.bg) ? '#F4F5F7' : '#1A1A1A';
     var track = fs * SIDE_TRACK;
-    // 테두리 안에서 글자가 사진 쪽·바깥쪽에 같은 여백으로 놓이게 (베이스라인 위치)
-    var gap = Math.max(1, L.p * 0.5 - fs * 0.26);
+    // 문구는 테두리 폭과 무관하게 항상 사진 바로 옆에 붙는다 — 간격은 글자 크기의 0.35배 고정
+    var gap = Math.max(1, Math.round(fs * SIDE_GAP));
 
     function paint(text, side){
       if (!text) return;
@@ -1603,11 +1604,16 @@
       ctx.fillStyle = ink;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
+      // 회전 후에는 '알파벳 기준선 아래(디센더)'가 사진 쪽으로 향한다.
+      // 실제 잉크가 사진에 닿지 않도록 기준선을 gap + 디센더만큼 띄운다.
+      var desc = 0;
+      try { desc = Math.max(0, ctx.measureText(text).actualBoundingBoxDescent || 0); } catch(e){}
+      var off = gap + desc;
       if (side === 'left'){
-        ctx.translate(L.cx - gap, L.cy + L.ch);     // 사진 왼쪽 아래 모서리
+        ctx.translate(L.cx - off, L.cy + L.ch);     // 사진 왼쪽 아래 모서리
         ctx.rotate(-Math.PI / 2);
       } else {
-        ctx.translate(L.cx + L.cw + gap, L.cy);     // 사진 오른쪽 위 모서리
+        ctx.translate(L.cx + L.cw + off, L.cy);     // 사진 오른쪽 위 모서리
         ctx.rotate(Math.PI / 2);
       }
       fillTracked(ctx, text, 0, 0, track);
