@@ -906,8 +906,11 @@
      좌우 여백 문구 — 사진 바깥 세로 인쇄 (기본 OFF)
      ═══════════════════════════════════════════════════════════ */
 
-  var SIDE_FONT   = 0.030;   // 글자 크기 ≈ 사진 짧은 변의 3.0% (글씨 크기 슬라이더로 배율 적용)
-  var SIDE_MIN    = 0.016;   // 아무리 긴 문구라도 짧은 변의 1.6% 아래로는 줄이지 않는다(깨알 글씨 방지)
+  // 글자 크기는 '완성된 프레임의 가로 폭(W)' 기준 — 두 사진을 같은 폭에 놓았을 때(화면·인쇄)
+  // 가로·세로 사진의 글자가 같은 크기로 보인다. 테두리 두께도 같은 폭 기준이라 여백 대비 글자 비율이 같다.
+  // (테두리 6%일 때 사진 폭의 3.0% = 0.03 / 1.12)
+  var SIDE_FONT   = 0.0268;  // 글자 크기 ≈ 프레임 가로 폭의 2.68% (글씨 크기 슬라이더로 배율 적용)
+  var SIDE_MIN    = 0.0143;  // 아무리 긴 문구라도 프레임 폭의 1.43% 아래로는 줄이지 않는다(깨알 글씨 방지)
   var SIDE_TRACK  = 0.16;    // 자간(em) — 인쇄물 같은 넓은 자간
   var SIDE_GUTTER = 1.62;    // 글자 높이 + 사진과의 간격이 차지하는 테두리 폭 배수
   var SIDE_GAP    = 0.35;    // 사진 경계에서 글자 잉크까지의 간격 (글자 크기 배수) — 테두리 폭과 무관하게 고정
@@ -1087,15 +1090,22 @@
     var sideLogoStyle = activeLeicaStyle();
 
     if (sideOn && (side.left || side.right || sideBrand)){
-      // 좌우 문구 크기는 사진의 짧은 변 기준 — 가로/세로 사진에서 같은 크기로 보인다
-      var sideBasis = Math.min(pw, ph);
-      var target = Math.max(8, sideBasis * SIDE_FONT * sideScale());
-      var floor  = Math.max(7, sideBasis * SIDE_MIN);
+      // 좌우 문구 크기는 '완성된 프레임의 가로 폭(gg.W)' 기준.
+      //  · 테두리 두께·하단 여백과 같은 폭에서 나온 값이라, 같은 폭으로 나란히 놓았을 때
+      //    가로·세로 사진의 여백 대비 글자 비율(fs / W)이 같아진다.
+      //  · 사진이 길게 누워 문구가 사진 변 길이를 넘을 때만 fitSideSize 가 그만큼 줄인다(클램프).
+      var sideTarget = function(gg){
+        var wb = Math.max(1, gg.W);
+        return { target: Math.max(8, wb * SIDE_FONT * sideScale()),
+                 floor:  Math.max(7, wb * SIDE_MIN) };
+      };
 
       // 로고는 왼쪽 문구 앞에 놓이므로 그 길이(폭+간격)만큼 왼쪽 문구의 여유를 줄여 잡는다.
       // 로고 크기 자체가 글자 크기에 비례하므로 몇 번 돌려 수렴시킨다(로고가 커지면 글자가 작아지는 관계).
       var fitSide = function(gg){
         var maxLen = Math.max(8, gg.ch * 0.97);
+        var t = sideTarget(gg);
+        var target = t.target, floor = t.floor;
         var fs = fitSideSize(side.left, side.right, maxLen, target, floor, 0);
         var box = null, reserve = 0;
         for (var pass = 0; pass < 6; pass++){
@@ -1114,9 +1124,11 @@
 
       var fit = fitSide(g);
       sideFs = fit.fs;
-      // 글자 높이 + 여백이 테두리 폭보다 크면 테두리를 넓혀 잘리지 않게 한다
-      var needP = Math.ceil(sideFs * SIDE_GUTTER);
-      if (needP > p0){
+      // 글자 높이 + 여백이 테두리 폭보다 크면 테두리를 넓혀 잘리지 않게 한다.
+      // 폭을 넓히면 프레임 폭이 커져 기준 글자 크기도 조금 커지므로, 더 넓힐 필요가 없어질 때까지 몇 번 돌린다(수렴).
+      for (var gp = 0; gp < 4; gp++){
+        var needP = Math.ceil(sideFs * SIDE_GUTTER);
+        if (needP <= g.p) break;
         g = geom(needP, E);
         fit = fitSide(g);
         sideFs = fit.fs;
