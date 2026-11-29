@@ -363,7 +363,27 @@
   <section class="card">
     <h2>문구 <span class="badge" id="textBadge" hidden></span></h2>
 
-    <div class="field">
+    <!-- 여백 배치 — 이 카드에서 가장 먼저 고르는 항목 (하단 여백 ↔ 좌우 여백) -->
+    <div class="seg" id="marginModeSeg" role="group" aria-label="여백 배치" style="margin-top:0">
+      <button type="button" data-margin="bottom" aria-pressed="true">하단 여백</button>
+      <button type="button" data-margin="side" aria-pressed="false">좌우 여백</button>
+    </div>
+
+    <!-- 좌우 여백 문구 (좌우 여백을 고를 때만 입력칸이 열린다 · 선택 바로 아래) -->
+    <div id="sideFields" hidden>
+      <div class="field" style="margin-top:12px">
+        <label for="sideLeft">왼쪽 여백 문구</label>
+        <input type="text" id="sideLeft" placeholder="iPhone 14 Pro · 24mm f/1.78" autocomplete="off" maxlength="40" />
+      </div>
+      <div class="field">
+        <label for="sideRight">오른쪽 여백 문구</label>
+        <input type="text" id="sideRight" placeholder="f/2.2 · 1/50s · ISO 500" autocomplete="off" maxlength="40" />
+      </div>
+      <div class="hint" id="sideHint">왼쪽은 카메라·렌즈, 오른쪽은 조리개·셔터·ISO가 사진마다 EXIF로 자동으로 들어갑니다. 고치면 모든 사진에 같은 문구가 들어갑니다.</div>
+      <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리). 로고를 켜면 왼쪽 문구 앞에 함께 인쇄됩니다.</div>
+    </div>
+
+    <div class="field" style="margin-top:14px">
       <label for="line1">카메라 (윗줄 · 굵게)</label>
       <input type="text" id="line1" placeholder="LEICA M9" autocomplete="off" />
     </div>
@@ -391,23 +411,8 @@
         <button class="chip is-on" type="button" data-toggle="showLens" aria-pressed="true">렌즈명</button>
         <button class="chip is-on" type="button" data-toggle="showSpecs" aria-pressed="true">촬영값</button>
         <button class="chip" type="button" data-toggle="showDate" aria-pressed="false">날짜</button>
-        <button class="chip" type="button" data-toggle="showSide" aria-pressed="false">좌우 여백</button>
         <button class="chip is-on" type="button" data-toggle="redDot" aria-pressed="true">로고</button>
       </div>
-    </div>
-
-    <!-- 좌우 여백 문구 (기본 OFF · 켤 때만 입력칸이 열린다) -->
-    <div id="sideFields" hidden>
-      <div class="field" style="margin-top:12px">
-        <label for="sideLeft">왼쪽 여백 문구</label>
-        <input type="text" id="sideLeft" placeholder="iPhone 14 Pro · 24mm f/1.78" autocomplete="off" maxlength="40" />
-      </div>
-      <div class="field">
-        <label for="sideRight">오른쪽 여백 문구</label>
-        <input type="text" id="sideRight" placeholder="f/2.2 · 1/50s · ISO 500" autocomplete="off" maxlength="40" />
-      </div>
-      <div class="hint" id="sideHint">왼쪽은 카메라·렌즈, 오른쪽은 조리개·셔터·ISO가 사진마다 EXIF로 자동으로 들어갑니다. 고치면 모든 사진에 같은 문구가 들어갑니다.</div>
-      <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리). 로고를 켜면 왼쪽 문구 앞에 함께 인쇄됩니다.</div>
     </div>
 
     <div class="row" id="dateStyleRow" style="margin-top:14px">
@@ -520,8 +525,8 @@
     showCam: true,
     showLens: true,
     showSpecs: true,
-    showDate: false,     // 앱을 열 때마다 항상 OFF로 시작(저장·복원하지 않음). 날짜 입력 또는 칩으로만 켜진다.
-    showSide: false,     // 좌우 여백 문구도 항상 OFF로 시작 — 칩으로 직접 켤 때만 그린다.
+    showDate: false,     // 최초 방문 기본값 — 이후에는 마지막으로 고른 값(localStorage)을 되살린다.
+    showSide: false,     // 좌우 여백 문구 ON/OFF — '여백 배치'에서 고른 값을 기억한다.
     dateStyle: 'margin', // 'margin'(하단 여백 표기) | 'film'(사진 위 필름 데이터백 인쇄)
     redDot: true,
     logoStyle: 'auto',   // 'auto'(카메라명/EXIF로 자동) | 'dot' | 'ring' | 'wetzlar' | 'fujifilm' | 'nikon' | 'apple'
@@ -533,11 +538,103 @@
   var itemSeq = 0;
   var batch = { running: false, cancel: false, wantShare: false, results: [], stamp: '' };
 
+  /* ═══════════════════════════════════════════════════════════
+     마지막으로 고른 설정 기억 (localStorage · exif_frame_prefs_v1)
+     — 토글·슬라이더·비율·배경·스타일만 저장한다. 사진별 EXIF 문구
+       (text1·text2·sideLeft·sideRight·date·memo)는 새 사진마다 그 사진의
+       EXIF로 채워져야 하므로 저장하지 않는다.
+     ═══════════════════════════════════════════════════════════ */
+
+  var PREFS_KEY = 'exif_frame_prefs_v1';
+  var PREF_BOOL = ['contain','showCam','showLens','showSpecs','showDate','showSide','redDot'];
+  var PREF_NUM  = { border: [0, 20], bottom: [0, 40], textSize: [60, 160] };
+  var RATIO_SET = { orig: 1, '0.8': 1, '1': 1 };
+  var BG_SET    = { '#ffffff': 1, '#f7f2e8': 1, '#15171c': 1 };
+  var DATE_STYLE_SET = { margin: 1, film: 1 };
+  var LOGO_STYLE_SET = { auto: 1, dot: 1, ring: 1, wetzlar: 1, fujifilm: 1, nikon: 1, apple: 1 };
+
+  function prefsSnapshot(){
+    var p = {};
+    for (var i = 0; i < PREF_BOOL.length; i++) p[PREF_BOOL[i]] = !!state[PREF_BOOL[i]];
+    for (var k in PREF_NUM) p[k] = state[k];
+    p.ratio = state.ratio;
+    p.bg = state.bg;
+    p.dateStyle = state.dateStyle;
+    p.logoStyle = state.logoStyle;
+    p.leicaStyle = state.leicaStyle;
+    return p;
+  }
+
+  // 저장된 설정 복원 — 형식이 맞는 값만 받아들이고, 없거나 깨졌으면 기존 초기값 유지
+  function loadPrefs(){
+    try {
+      var raw = window.localStorage.getItem(PREFS_KEY);
+      if (!raw) return false;
+      var p = JSON.parse(raw);
+      if (!p || typeof p !== 'object') return false;
+      var i, k;
+      for (i = 0; i < PREF_BOOL.length; i++){
+        k = PREF_BOOL[i];
+        if (typeof p[k] === 'boolean') state[k] = p[k];
+      }
+      for (k in PREF_NUM){
+        var v = p[k], lim = PREF_NUM[k];
+        if (typeof v === 'number' && isFinite(v) && v >= lim[0] && v <= lim[1]) state[k] = v;
+      }
+      if (typeof p.ratio === 'string' && RATIO_SET[p.ratio]) state.ratio = p.ratio;
+      if (typeof p.bg === 'string' && BG_SET[p.bg]) state.bg = p.bg;
+      if (typeof p.dateStyle === 'string' && DATE_STYLE_SET[p.dateStyle]) state.dateStyle = p.dateStyle;
+      if (typeof p.logoStyle === 'string' && LOGO_STYLE_SET[p.logoStyle]) state.logoStyle = p.logoStyle;
+      if (typeof p.leicaStyle === 'string' && LEICA_STYLE_SET[p.leicaStyle]) state.leicaStyle = p.leicaStyle;
+      return true;
+    } catch(e){ return false; }
+  }
+
+  // 슬라이더를 끄는 동안 수도 없이 쓰지 않도록 조금 모아서 저장
+  var prefsTimer = 0;
+  function savePrefs(){
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(function(){
+      try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefsSnapshot())); } catch(e){}
+    }, 120);
+  }
+
+  // 복원한 설정을 화면 컨트롤(슬라이더·세그먼트·칩)에도 그대로 보이게
+  function applyPrefsToUI(){
+    els.border.value = state.border;
+    els.borderVal.textContent = fmtPct(state.border);
+    els.bottom.value = state.bottom;
+    els.bottomVal.textContent = fmtPct(state.bottom);
+    els.textSize.value = state.textSize;
+    els.textSizeVal.textContent = Math.round(state.textSize) + '%';
+    Array.prototype.forEach.call(els.ratioSeg.querySelectorAll('button[data-ratio]'), function(b){
+      b.setAttribute('aria-pressed', b.dataset.ratio === state.ratio ? 'true' : 'false');
+    });
+    els.ratioVal.textContent = ratioLabel(current());
+    els.contain.checked = !!state.contain;
+    els.containRow.style.opacity = state.ratio === 'orig' ? '.45' : '1';
+    els.contain.disabled = state.ratio === 'orig';
+    Array.prototype.forEach.call(els.bgRow.querySelectorAll('button[data-bg]'), function(b){
+      b.setAttribute('aria-pressed', b.dataset.bg === state.bg ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(els.toggles.querySelectorAll('button[data-toggle]'), function(b){
+      var on = !!state[b.dataset.toggle];
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    syncMarginMode();
+    syncDateStyleUI();
+    syncLogoStyleUI();
+    syncSideUI();
+  }
+
   var els = {};
   ['stage','empty','preview','pickBtn','pickLabel','fileInput','fileMeta','exifBox','exifTable',
    'strip','stripCount','thumbs',
    'border','bottom','bottomRow','borderVal','bottomVal','textSize','textSizeVal','ratioSeg','ratioVal','bgRow','containRow',
-   'contain','line1','line2','date','dateHint','memo','memoHint','toggles','sideFields','sideLeft','sideRight','sideHint','dateStyleRow','dateStyleSeg','dateStyleVal','logoStyleRow','logoStyleSeg','logoStyleVal','brandSeg','logoHint','refillBtn','exifState','textBadge','applyMemoRow','applyMemoBtn',
+   'contain','line1','line2','date','dateHint','memo','memoHint','toggles','sideFields','sideLeft','sideRight','sideHint',
+   'marginModeSeg',
+   'dateStyleRow','dateStyleSeg','dateStyleVal','logoStyleRow','logoStyleSeg','logoStyleVal','brandSeg','logoHint','refillBtn','exifState','textBadge','applyMemoRow','applyMemoBtn',
    'saveBtn','shareBtn','modal','sheetSingle','sheetBatch',
    'outImg','outInfo','downloadBtn','shareSheetBtn','closeBtn',
    'batchTitle','batchInfo','batchBar','batchFill','batchGrid','batchTip','batchActs','batchCancelWrap',
@@ -2668,17 +2765,22 @@
       chip.setAttribute('aria-pressed', state.showDate ? 'true' : 'false');
     }
     syncDateStyleUI();
+    savePrefs();
   }
 
-  // 좌우 여백 문구 ON/OFF — 칩·입력칸과 하단 항목의 사용 가능 여부를 한 번에 맞춘다
+  // 여백 배치(하단 여백 / 좌우 여백) 세그먼트 — 맨 위에서 가장 먼저 고르는 항목
+  function syncMarginMode(){
+    var on = !!state.showSide;
+    Array.prototype.forEach.call(els.marginModeSeg.querySelectorAll('button[data-margin]'), function(b){
+      b.setAttribute('aria-pressed', ((b.dataset.margin === 'side') === on) ? 'true' : 'false');
+    });
+  }
+
+  // 좌우 여백 문구 ON/OFF — 세그먼트·입력칸과 하단 항목의 사용 가능 여부를 한 번에 맞춘다
   function syncSideUI(){
     var on = !!state.showSide;
     els.sideFields.hidden = !on;
-    var chip = els.toggles.querySelector('button[data-toggle="showSide"]');
-    if (chip){
-      chip.classList.toggle('is-on', on);
-      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
+    syncMarginMode();
 
     // 좌우 여백 모드에서는 하단 여백·하단 문구(카메라·정보·메모)를 쓰지 않는다
     // → 슬라이더·입력칸을 잠그고 흐리게 보여 준다 (끄면 그대로 돌아온다)
@@ -2787,16 +2889,19 @@
   els.border.addEventListener('input', function(){
     state.border = parseFloat(els.border.value);
     els.borderVal.textContent = fmtPct(state.border);
+    savePrefs();
     scheduleRender();
   });
   els.bottom.addEventListener('input', function(){
     state.bottom = parseFloat(els.bottom.value);
     els.bottomVal.textContent = fmtPct(state.bottom);
+    savePrefs();
     scheduleRender();
   });
   els.textSize.addEventListener('input', function(){
     state.textSize = parseFloat(els.textSize.value);
     els.textSizeVal.textContent = Math.round(state.textSize) + '%';
+    savePrefs();
     scheduleRender();
   });
   function fmtPct(v){ return (Math.round(v * 10) / 10) + '%'; }
@@ -2810,6 +2915,7 @@
     });
     els.containRow.style.opacity = state.ratio === 'orig' ? '.45' : '1';
     els.contain.disabled = state.ratio === 'orig';
+    savePrefs();
     scheduleRender();
   });
 
@@ -2853,6 +2959,7 @@
       state.logoStyle = pick;
     }
     syncLogoStyleUI();
+    savePrefs();
     scheduleRender();
   }
 
@@ -2866,11 +2973,13 @@
     Array.prototype.forEach.call(els.bgRow.querySelectorAll('button'), function(x){
       x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
     });
+    savePrefs();
     scheduleRender();
   });
 
   els.contain.addEventListener('change', function(){
     state.contain = els.contain.checked;
+    savePrefs();
     scheduleRender();
   });
 
@@ -2958,9 +3067,22 @@
     state[key] = !state[key];
     b.classList.toggle('is-on', state[key]);
     b.setAttribute('aria-pressed', state[key] ? 'true' : 'false');
-    if (key === 'showSide'){ syncSideUI(); syncLogoStyleUI(); }
     if (key === 'showLens' || key === 'showSpecs') refillAllAuto();
     if (key === 'redDot') syncLogoStyleUI();
+    savePrefs();
+    scheduleRender();
+  });
+
+  // 여백 배치 — 하단 여백 / 좌우 여백 (맨 위 세그먼트 · 가장 먼저 고르는 항목)
+  els.marginModeSeg.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-margin]');
+    if (!b) return;
+    var want = b.dataset.margin === 'side';
+    if (want === !!state.showSide) return;
+    state.showSide = want;
+    syncSideUI();
+    syncLogoStyleUI();
+    savePrefs();
     scheduleRender();
   });
 
@@ -2970,6 +3092,7 @@
     if (!b) return;
     state.dateStyle = b.dataset.dateStyle;
     syncDateStyleUI();
+    savePrefs();
     scheduleRender();
   });
 
@@ -3053,9 +3176,11 @@
     setTimeout(function(){ if (current()) render(); }, 250);
   });
 
-  // 초기 상태: 날짜 OFF → 날짜 스타일 세그먼트가 흐리게 비활성 · 좌우 여백 OFF → 입력칸도 감춤
-  syncDateStyleUI();
-  syncSideUI();
+  // 초기 상태: 마지막으로 고른 설정(localStorage)이 있으면 그 값으로 시작
+  //   · 없거나 처음 방문이면 지금까지의 초기값(날짜 OFF · 하단 여백 모드) 유지
+  //   · 사진별 EXIF 문구는 저장하지 않으므로 새 사진을 열면 그 사진 EXIF로 채워진다
+  loadPrefs();
+  applyPrefsToUI();
 
   // 테스트/디버그 훅
   window.__exifFrame = {
@@ -3080,6 +3205,7 @@
                                logo: (state.layout && state.layout.sideLogo) ? { brand: state.layout.sideLogo.brand, style: state.layout.sideLogo.style, w: state.layout.sideLogo.w, h: state.layout.sideLogo.h } : null }; },
     stampText: filmStampText,
     stampGlyph: function(ctx, ch, x, y, w, h){ drawStampGlyph(ctx, ch, x, y, w, h); },
+    prefs: function(){ return prefsSnapshot(); },
     brand: function(){ return { style: state.logoStyle, leicaStyle: state.leicaStyle,
                                active: activeBrand(current()), detected: detectBrand(current()),
                                box: logoBox(20, activeBrand(current()), activeLeicaStyle(), 100),
