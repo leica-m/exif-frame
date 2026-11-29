@@ -1703,6 +1703,11 @@
     roundRectPath(ctx, 0, -STH, len, STH, Math.min(STH * 0.18, w * 0.02));
     ctx.fillStyle = p.tongue;
     ctx.fill();
+    if (dark){                                               // 어두운 배경에서 검은 리더가 묻히지 않게
+      ctx.strokeStyle = 'rgba(255,255,255,.30)';
+      ctx.lineWidth = hair;
+      ctx.stroke();
+    }
     // 스프로킷 홀 — 위아래 두 줄
     ctx.fillStyle = p.hole;
     var hw2 = w * 0.026, hh2 = STH * 0.300;
