@@ -162,8 +162,11 @@
 
   /* 텍스트 입력 */
   .field + .field{margin-top:10px;}
-  .field label{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+  .field label,.field .flabel{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
     color:var(--muted);font-weight:700;margin-bottom:5px;}
+  /* 필름통 선택 칩 — 칩 앞에 작은 필름통 미리보기 */
+  .chip .fic{display:inline-block;width:9px;height:12px;margin-right:5px;vertical-align:-2px;}
+  .chip .fic svg{display:block;width:100%;height:100%;overflow:visible;}
   .field input[type=text],.field textarea{
     width:100%;border:1px solid var(--line);border-radius:11px;padding:10px 12px;
     font:inherit;font-size:14px;color:var(--ink);background:#fbfbfc;resize:none;
@@ -312,6 +315,11 @@
       <div class="field">
         <label for="sideRight">오른쪽 여백 문구</label>
         <input type="text" id="sideRight" placeholder="f/2.2 · 1/50s · ISO 500" autocomplete="off" maxlength="40" />
+      </div>
+      <div class="field">
+        <span class="flabel" id="filmIconLabel">오른쪽 필름통</span>
+        <div class="chips" id="filmIconChips" role="group" aria-label="오른쪽 필름통"></div>
+        <div class="hint" id="filmIconHint">오른쪽 문구 앞(사진 위쪽)에 35mm 필름통을 인쇄합니다. 흑백은 밝은 배경에서 차콜, 어두운 배경에서 은색으로 바뀝니다.</div>
       </div>
       <div class="hint" id="sideHint">왼쪽은 카메라·렌즈, 오른쪽은 조리개·셔터·ISO가 사진마다 EXIF로 자동으로 들어갑니다. 고치면 모든 사진에 같은 문구가 들어갑니다.</div>
       <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리). 로고를 켜면 왼쪽 문구 앞에 함께 인쇄됩니다.</div>
@@ -534,6 +542,7 @@
     showSpecs: true,
     showDate: false,     // 최초 방문 기본값 — 이후에는 마지막으로 고른 값(localStorage)을 되살린다.
     showSide: false,     // 좌우 여백 문구 ON/OFF — '여백 배치'에서 고른 값을 기억한다.
+    filmIcon: 'none',    // 오른쪽 문구 앞 필름통 — 'none' | 'classic' | 'kodak' | 'fuji' | 'cinestill'
     dateStyle: 'margin', // 'margin'(하단 여백 표기) | 'film'(사진 위 필름 데이터백 인쇄)
     redDot: true,
     logoStyle: 'auto',   // 'auto'(카메라명/EXIF로 자동) | 'dot' | 'ring' | 'wetzlar' | 'fujifilm' | 'nikon' | 'apple'
@@ -558,6 +567,7 @@
   var RATIO_SET = { orig: 1, '0.8': 1, '1': 1 };
   var BG_SET    = { '#ffffff': 1, '#f7f2e8': 1, '#15171c': 1 };
   var DATE_STYLE_SET = { margin: 1, film: 1 };
+  var FILM_ICON_SET = { none: 1, classic: 1, kodak: 1, fuji: 1, cinestill: 1 };
   var LOGO_STYLE_SET = { auto: 1, dot: 1, ring: 1, wetzlar: 1, fujifilm: 1, nikon: 1, apple: 1 };
 
   function prefsSnapshot(){
@@ -567,6 +577,7 @@
     p.ratio = state.ratio;
     p.bg = state.bg;
     p.dateStyle = state.dateStyle;
+    p.filmIcon = state.filmIcon;
     p.logoStyle = state.logoStyle;
     p.leicaStyle = state.leicaStyle;
     return p;
@@ -591,6 +602,7 @@
       if (typeof p.ratio === 'string' && RATIO_SET[p.ratio]) state.ratio = p.ratio;
       if (typeof p.bg === 'string' && BG_SET[p.bg]) state.bg = p.bg;
       if (typeof p.dateStyle === 'string' && DATE_STYLE_SET[p.dateStyle]) state.dateStyle = p.dateStyle;
+      if (typeof p.filmIcon === 'string' && FILM_ICON_SET[p.filmIcon]) state.filmIcon = p.filmIcon;
       if (typeof p.logoStyle === 'string' && LOGO_STYLE_SET[p.logoStyle]) state.logoStyle = p.logoStyle;
       if (typeof p.leicaStyle === 'string' && LEICA_STYLE_SET[p.leicaStyle]) state.leicaStyle = p.leicaStyle;
       return true;
@@ -633,6 +645,7 @@
     syncDateStyleUI();
     syncLogoStyleUI();
     syncSideUI();
+    syncFilmIconUI();
   }
 
   var els = {};
@@ -640,6 +653,7 @@
    'strip','stripCount','thumbs',
    'border','bottom','bottomRow','borderVal','bottomVal','textSize','textSizeVal','ratioSeg','ratioVal','bgRow','containRow',
    'contain','line1','line2','date','dateHint','memo','memoHint','toggles','sideFields','sideLeft','sideRight','sideHint',
+   'filmIconChips','filmIconHint',
    'marginModeSeg',
    'dateStyleRow','dateStyleSeg','dateStyleVal','logoStyleRow','logoStyleSeg','logoStyleVal','brandSeg','logoHint','refillBtn','exifState','textBadge','applyMemoRow','applyMemoBtn',
    'saveBtn','shareBtn','modal','sheetSingle','sheetBatch',
@@ -924,6 +938,28 @@
   var SIDE_MARK_GAP = 0.34;  // 로고와 왼쪽 문구 사이 간격 (글자 크기 배수)
   var SIDE_MARK_H = 1.15;    // 좌우 여백 로고의 높이 (글자 크기 배수)
 
+  /* ── 오른쪽 여백 필름통 (35mm 카세트) ──
+     왼쪽 로고와 짝을 이루는 오른쪽 문구의 표식. 높이는 왼쪽 로고와 같은 글자 크기 배수(SIDE_MARK_H).
+     문구는 세로로 누워 있어도 필름통은 사진 안에서 '서 있는' 모양(캡이 위)으로 그린다. */
+  var SIDE_FILM_H = 1.15;    // 필름통 높이 (글자 크기 배수 · SIDE_MARK_H 와 같은 값)
+  var FILM_ASPECT = 0.95;    // 상자 가로/세로 — 리더까지 포함한 전체 비율
+  var FILM_IDS = ['none', 'classic', 'kodak', 'fuji', 'cinestill'];
+  var FILM_LABEL = { none: '없음', classic: '흑백', kodak: '코닥', fuji: '후지', cinestill: '시네스틸' };
+  // 밝은 배경용 — 몸통·캡·라벨·리더·홀 색
+  var FILM_TINTS = {
+    classic:   { body: '#3A3E46', cap: '#171A1F', band: '#D5D8DE', tongue: '#EDEFF3', hole: '#3A3E46' },
+    kodak:     { body: '#FFB700', cap: '#141414', band: '#141414', tongue: '#141414', hole: '#FFB700' },
+    fuji:      { body: '#00954A', cap: '#141414', band: '#F6F7F9', tongue: '#F6F7F9', hole: '#00954A' },
+    cinestill: { body: '#D2101F', cap: '#2B2D33', band: '#F3F4F6', tongue: '#2B2D33', hole: '#D2101F' }
+  };
+  // 어두운 배경용 — 흑백은 밝은 실버로 반전, 나머지는 색을 살짝 밝힌다
+  var FILM_TINTS_DARK = {
+    classic:   { body: '#C9CED5', cap: '#8B9199', band: '#4A4E56', tongue: '#E6E9ED', hole: '#8B9199' },
+    kodak:     { body: '#FFC22A', cap: '#1C1C1C', band: '#1C1C1C', tongue: '#1C1C1C', hole: '#FFC22A' },
+    fuji:      { body: '#00A854', cap: '#1C1C1C', band: '#F6F7F9', tongue: '#F6F7F9', hole: '#00A854' },
+    cinestill: { body: '#E01326', cap: '#3A3D44', band: '#F3F4F6', tongue: '#3A3D44', hole: '#E01326' }
+  };
+
   // buildLayout(미리보기·저장 모두)에서 글자 폭을 재기 위한 캔버스
   var sideMeasure = document.createElement('canvas').getContext('2d');
 
@@ -942,11 +978,12 @@
   // 양쪽 문구가 반드시 같은 글자 크기를 쓰도록 한 번에 정한다.
   // 긴 쪽이 사진 높이를 넘으면 그만큼 줄이고, 하한(SIDE_MIN) 아래로는 내려가지 않는다.
   // leftReserve: 왼쪽 문구 앞(사진 모서리 쪽)에 로고가 차지할 길이 — 왼쪽만 그만큼 짧게 본다.
-  function fitSideSize(left, right, maxLen, target, floor, leftReserve){
+  // rightReserve: 오른쪽 문구 앞에 필름통이 차지할 길이 — 오른쪽만 그만큼 짧게 본다.
+  function fitSideSize(left, right, maxLen, target, floor, leftReserve, rightReserve){
     var size = target;
     var list = [
       { t: left,  room: maxLen - (leftReserve || 0) },
-      { t: right, room: maxLen }
+      { t: right, room: maxLen - (rightReserve || 0) }
     ];
     for (var i = 0; i < list.length; i++){
       if (!list[i].t || list[i].room <= 0) continue;
@@ -971,6 +1008,15 @@
     if (brand === 'nikon')   { var hn = H * 0.92; return { w: hn * 2.03, h: hn }; }
     if (brand === 'apple')   { var ha = H * 0.98; return { w: ha * BRAND_ASPECT.apple, h: ha }; }
     return null;
+  }
+
+  // 오른쪽 문구 앞에 놓는 필름통 상자 — 높이를 글자 크기의 SIDE_FILM_H 배로, 폭은 비율대로
+  function sideFilmBox(size, style){
+    if (!style || style === 'none') return null;
+    var H = Math.max(6, size * SIDE_FILM_H);
+    // 상자는 '문구가 흐르는 방향 길이(w) × 사진과 수직 방향 높이(h)' — 필름통은 항상 세워 둔다.
+    // (캡이 사진 위쪽, 리더는 사진 쪽으로 살짝)
+    return { w: H, h: H * FILM_ASPECT, style: style };
   }
 
   // 하한까지 줄여도 넘치는 문구는 말줄임 — 좌우 크기는 그대로 공통 유지
@@ -1090,13 +1136,15 @@
 
     var g = geom(p0, E);
     var sideFs = 0, sideLeft = '', sideRight = '', sideLogo = null;
-    var sideReserve = 0;
+    var sideReserve = 0, sideFilmMark = null, sideFilmReserve = 0;
 
     // 로고 칩이 켜져 있고 브랜드가 판별되면 좌우 여백에도 로고를 그린다
     var sideBrand = (sideOn && state.redDot) ? activeBrand(item) : '';
     var sideLogoStyle = activeLeicaStyle();
+    // 오른쪽 필름통 — '없음'이 아니면 오른쪽 문구 앞에 함께 인쇄한다
+    var sideFilm = (sideOn && state.filmIcon && state.filmIcon !== 'none') ? state.filmIcon : '';
 
-    if (sideOn && (side.left || side.right || sideBrand)){
+    if (sideOn && (side.left || side.right || sideBrand || sideFilm)){
       // 좌우 문구 크기는 '완성된 프레임의 가로 폭(gg.W)' 기준.
       //  · 테두리 두께·하단 여백과 같은 폭에서 나온 값이라, 같은 폭으로 나란히 놓았을 때
       //    가로·세로 사진의 여백 대비 글자 비율(fs / W)이 같아진다.
@@ -1113,12 +1161,15 @@
         var maxLen = Math.max(8, gg.ch * 0.97);
         var t = sideTarget(gg);
         var target = t.target, floor = t.floor;
-        var fs = fitSideSize(side.left, side.right, maxLen, target, floor, 0);
-        var box = null, reserve = 0;
+        var fs = fitSideSize(side.left, side.right, maxLen, target, floor, 0, 0);
+        var box = null, reserve = 0, fbox = null, freserve = 0;
         for (var pass = 0; pass < 6; pass++){
           box = sideBrand ? sideLogoBox(fs, sideBrand, sideLogoStyle) : null;
           reserve = box ? Math.min(box.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
-          var need = Math.max(sideTextWidth(side.left, fs) + reserve, sideTextWidth(side.right, fs));
+          fbox = sideFilm ? sideFilmBox(fs, sideFilm) : null;
+          // 필름통은 오른쪽 문구 '앞'에 놓이므로 오른쪽 문구의 여유에서 그 폭+간격을 뺀다
+          freserve = fbox ? Math.min(fbox.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
+          var need = Math.max(sideTextWidth(side.left, fs) + reserve, sideTextWidth(side.right, fs) + freserve);
           if (!need || need <= maxLen * 0.999){ break; }
           var next = Math.max(floor, fs * maxLen / need);
           if (next >= fs - 0.05){ break; }     // 하한에 닿아 더 줄일 수 없으면 말줄임에 맡긴다
@@ -1126,7 +1177,9 @@
         }
         box = sideBrand ? sideLogoBox(fs, sideBrand, sideLogoStyle) : null;
         reserve = box ? Math.min(box.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
-        return { fs: fs, box: box, reserve: reserve, maxLen: maxLen };
+        fbox = sideFilm ? sideFilmBox(fs, sideFilm) : null;
+        freserve = fbox ? Math.min(fbox.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
+        return { fs: fs, box: box, reserve: reserve, fbox: fbox, freserve: freserve, maxLen: maxLen };
       };
 
       var fit = fitSide(g);
@@ -1146,8 +1199,12 @@
         sideLogo.style = sideLogoStyle;
         sideReserve = Math.min(fit.box.w + sideFs * SIDE_MARK_GAP, fit.maxLen * 0.7);
       }
+      if (fit.fbox){
+        sideFilmMark = fit.fbox;
+        sideFilmReserve = Math.min(fit.fbox.w + sideFs * SIDE_MARK_GAP, fit.maxLen * 0.7);
+      }
       sideLeft  = fitSideText(side.left,  sideFs, Math.max(8, fit.maxLen - sideReserve));
-      sideRight = fitSideText(side.right, sideFs, Math.max(8, fit.maxLen));
+      sideRight = fitSideText(side.right, sideFs, Math.max(8, fit.maxLen - sideFilmReserve));
     }
 
     return {
@@ -1157,6 +1214,7 @@
       pw: pw, ph: ph,
       basis: basis, sideOn: sideOn, sideFs: sideFs, sideLeft: sideLeft, sideRight: sideRight,
       sideLogo: sideLogo, sideReserve: sideReserve,
+      sideFilm: sideFilm, sideFilmMark: sideFilmMark, sideFilmReserve: sideFilmReserve,
       bottomY: g.cy + g.ch,              // 하단 여백 시작
       bottomH: Math.round(g.H) - (g.cy + g.ch)
     };
@@ -1608,6 +1666,99 @@
     ctx.restore();
   }
 
+  /* ── 35mm 필름 카세트 (오른쪽 여백 표식) ──
+     캡이 위(v=0)로 오는 정면도: 스풀 돌기 → 캡 고리 → 원통 몸체(라벨 띠·광택) → 옆으로 살짝 나온
+     필름 리더와 스프로킷 홀. 모든 좌표가 상자 대비 비율(0~1)이라 크기가 달라도 같은 모양이 나온다. */
+  function drawFilmCanister(ctx, x, y, w, h, style, dark){
+    var p = (dark ? FILM_TINTS_DARK : FILM_TINTS)[style] || FILM_TINTS.classic;
+    function X(u){ return x + u * w; }
+    function Y(v){ return y + v * h; }
+    var hair = Math.max(0.5, h * 0.012);
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+
+    // 모양을 칠하고, 어두운 배경에서는 검은 캡이 묻히지 않도록 살짝 밝은 윤발을 준다
+    function shape(fn, color, outline){
+      fn();
+      ctx.fillStyle = color;
+      ctx.fill();
+      if (outline && dark){
+        ctx.strokeStyle = 'rgba(255,255,255,.32)';
+        ctx.lineWidth = hair;
+        ctx.stroke();
+      }
+    }
+
+    // 1) 필름 리더 — 몸체 안쪽에서 사진 쪽으로 살짝 드리운 35mm 스트립 + 양쪽 스프로킷 홀
+    var STH = h * 0.190;                                     // 스트립 두께
+    var aX = X(0.390), aY = Y(0.248), bX = X(0.014), bY = Y(0.306);
+    var ang = Math.atan2(bY - aY, bX - aX);
+    ctx.save();
+    ctx.translate(aX, aY);
+    ctx.rotate(ang);
+    var len = Math.sqrt((bX - aX) * (bX - aX) + (bY - aY) * (bY - aY));
+    ctx.beginPath();
+    roundRectPath(ctx, 0, -STH, len, STH, Math.min(STH * 0.18, w * 0.02));
+    ctx.fillStyle = p.tongue;
+    ctx.fill();
+    // 스프로킷 홀 — 위아래 두 줄
+    ctx.fillStyle = p.hole;
+    var hw2 = w * 0.026, hh2 = STH * 0.300;
+    for (var r = 0; r < 2; r++){
+      var hy = (r === 0) ? -STH + STH * 0.160 : -STH * 0.160 - hh2;
+      for (var c = 0; c < 3; c++){
+        var hx2 = len * (0.14 + c * 0.29);
+        roundRectPath(ctx, hx2, hy, hw2, hh2, Math.min(hw2, hh2) * 0.32);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 2) 원통 몸체
+    var b0 = X(0.335), b1 = X(0.775), t0 = Y(0.150), t1 = Y(0.958);
+    shape(function(){ roundRectPath(ctx, b0, t0, b1 - b0, t1 - t0, w * 0.085); }, p.body, false);
+
+    // 라벨 띠·원통 광택·바닥 곡면 (몸체 안으로 클리프)
+    ctx.save();
+    roundRectPath(ctx, b0, t0, b1 - b0, t1 - t0, w * 0.085);
+    ctx.clip();
+    ctx.fillStyle = p.band;
+    ctx.fillRect(b0, Y(0.395), b1 - b0, Y(0.645) - Y(0.395));
+    ctx.fillStyle = 'rgba(255,255,255,.20)';                 // 원통 왼쪽 하이라이트
+    ctx.fillRect(X(0.368), t0, X(0.442) - X(0.368), t1 - t0);
+    ctx.fillStyle = 'rgba(0,0,0,.10)';                       // 오른쪽 음영
+    ctx.fillRect(X(0.706), t0, X(0.775) - X(0.706), t1 - t0);
+    ctx.beginPath();                                         // 아래로 볼록한 바닥
+    ctx.ellipse((b0 + b1) / 2, t1 - h * 0.030, (b1 - b0) / 2, h * 0.072, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,.15)';
+    ctx.fill();
+    ctx.restore();
+
+    // 3) 캡 고리 — 몸체보다 살짝 넓게
+    shape(function(){ roundRectPath(ctx, X(0.295), Y(0.086), X(0.815) - X(0.295), Y(0.180) - Y(0.086), w * 0.030); }, p.cap, true);
+    // 4) 위로 올라온 스풀 돌기
+    shape(function(){ roundRectPath(ctx, X(0.500), Y(0.000), X(0.655) - X(0.500), Y(0.105) - Y(0.000), w * 0.024); }, p.cap, true);
+    // 5) 스풀 가운데 홈 — 작은 밝은 틈
+    ctx.fillStyle = dark ? 'rgba(0,0,0,.30)' : 'rgba(255,255,255,.28)';
+    ctx.fillRect(X(0.562), Y(0.012), X(0.592) - X(0.562), Y(0.092) - Y(0.012));
+
+    ctx.restore();
+  }
+
+  // 오른쪽 문구 기준선(cy) 앞에 필름통을 앉힌다 — 왼쪽 로고와 같은 광학 중심(-0.34fs)
+  //  · 필름통은 문구가 90° 누워 있어도 항상 '서 있는' 모양(캡이 사진 위쪽)이다.
+  //    문구 좌표계에서는 캡이 -x(문구 시작), 바닥이 +x(문구 쪽)로 누워 있어 -90° 돌려 세운다.
+  function drawFilmMark(ctx, x, cy, box, fs, dark){
+    if (!box) return;
+    ctx.save();
+    ctx.translate(x, cy - fs * 0.34 + box.h / 2);   // 캡 왼쪽 위 모서리
+    ctx.rotate(-Math.PI / 2);
+    drawFilmCanister(ctx, 0, 0, box.h, box.w, box.style, dark);
+    ctx.restore();
+  }
+
   /* ══════════════════════════════════════
      필름 스탬프 — 1990년대 데이터백 날짜 인화
      7세그먼트 LED 숫자를 캔버스 경로로 직접 그린다(외부 폰트 불필요).
@@ -1764,7 +1915,8 @@
   function drawSideTexts(ctx, L){
     var left = L.sideLeft || '', right = L.sideRight || '';
     var logo = L.sideLogo || null;
-    if (!L.sideFs || (!left && !right && !logo)) return;
+    var film = L.sideFilmMark || null;
+    if (!L.sideFs || (!left && !right && !logo && !film)) return;
 
     var fs = L.sideFs;
     var dark = isDark(state.bg);
@@ -1773,29 +1925,6 @@
     // 문구는 테두리 폭과 무관하게 항상 사진 바로 옆에 붙는다 — 간격은 글자 크기의 0.35배 고정
     var gap = Math.max(1, Math.round(fs * SIDE_GAP));
     var markGap = Math.max(1, Math.round(fs * SIDE_MARK_GAP));
-
-    function paint(text, side){
-      if (!text) return;
-      ctx.save();
-      ctx.font = sideFontCss(fs);
-      ctx.fillStyle = ink;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      // 회전 후에는 '알파벳 기준선 아래(디센더)'가 사진 쪽으로 향한다.
-      // 실제 잉크가 사진에 닿지 않도록 기준선을 gap + 디센더만큼 띄운다.
-      var desc = 0;
-      try { desc = Math.max(0, ctx.measureText(text).actualBoundingBoxDescent || 0); } catch(e){}
-      var off = gap + desc;
-      if (side === 'left'){
-        ctx.translate(L.cx - off, L.cy + L.ch);     // 사진 왼쪽 아래 모서리
-        ctx.rotate(-Math.PI / 2);
-      } else {
-        ctx.translate(L.cx + L.cw + off, L.cy);     // 사진 오른쪽 위 모서리
-        ctx.rotate(Math.PI / 2);
-      }
-      fillTracked(ctx, text, 0, 0, track);
-      ctx.restore();
-    }
 
     // 왼쪽: 로고 → (간격) → 문구를 한 번 회전한 좌표계에서 이어 그린다.
     //  · 로고는 높이 fs×1.15, 기준선에서 0.34fs 위(사진 바깥쪽)에 가운데를 두어 글자와 나란히 앉힌다
@@ -1822,7 +1951,30 @@
       ctx.restore();
     }
 
-    paint(right, 'right');
+    // 오른쪽: 필름통 → (간격) → 문구. 왼쪽과 같은 방식으로 한 번 회전한 좌표계에서 그린다.
+    //  · 회전 후 기준선(디센더)이 사진 쪽으로 향하므로 기준선을 gap + 디센더만큼 띄운다
+    //  · 문구는 필름통 폭 + 간격 뒤에서 시작해 사진 위에서 아래로 흐른다
+    if (right || film){
+      ctx.save();
+      ctx.font = sideFontCss(fs);
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      var rdesc = 0;
+      try { rdesc = Math.max(0, ctx.measureText(right || 'Hg').actualBoundingBoxDescent || 0); } catch(e){}
+      ctx.translate(L.cx + L.cw + (gap + rdesc), L.cy);   // 사진 오른쪽 위 모서리
+      ctx.rotate(Math.PI / 2);
+      var rmarkX = 0;
+      if (film){
+        drawFilmMark(ctx, 0, 0, film, fs, dark);
+        rmarkX = film.w + markGap;
+      }
+      if (right){
+        ctx.fillStyle = ink;
+        fillTracked(ctx, right, rmarkX, 0, track);
+      }
+      ctx.restore();
+    }
   }
 
   function drawFrame(ctx, L, item){
@@ -2795,6 +2947,41 @@
     });
   }
 
+  // 필름통 선택 칩 — 칩마다 그 색으로 칠한 작은 필름통(미리보기)을 붙인다
+  function filmChipSvg(style){
+    var p = FILM_TINTS[style];
+    if (!p) return '';
+    return '<span class="fic" aria-hidden="true"><svg viewBox="0 0 10 13">'
+      + '<rect x="0.2" y="4.0" width="3.4" height="2.3" rx="0.5" fill="' + p.tongue + '"/>'
+      + '<rect x="2.4" y="2.6" width="6.0" height="9.8" rx="1.0" fill="' + p.body + '"/>'
+      + '<rect x="2.4" y="5.6" width="6.0" height="2.7" fill="' + p.band + '"/>'
+      + '<rect x="1.9" y="1.6" width="7.0" height="1.4" rx="0.4" fill="' + p.cap + '"/>'
+      + '<rect x="4.3" y="0.2" width="2.1" height="1.6" rx="0.4" fill="' + p.cap + '"/>'
+      + '</svg></span>';
+  }
+
+  function buildFilmChips(){
+    if (!els.filmIconChips) return;
+    var html = '';
+    for (var i = 0; i < FILM_IDS.length; i++){
+      var id = FILM_IDS[i];
+      html += '<button class="chip" type="button" data-film="' + id + '" aria-pressed="false">'
+            + (id === 'none' ? '' : filmChipSvg(id)) + FILM_LABEL[id] + '</button>';
+    }
+    els.filmIconChips.innerHTML = html;
+    syncFilmIconUI();
+  }
+
+  // 지금 고른 필름통만 검게 켜진 칩으로 보여 준다
+  function syncFilmIconUI(){
+    if (!els.filmIconChips) return;
+    Array.prototype.forEach.call(els.filmIconChips.querySelectorAll('button[data-film]'), function(b){
+      var on = b.dataset.film === state.filmIcon;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   // 좌우 여백 문구 ON/OFF — 세그먼트·입력칸과 하단 항목의 사용 가능 여부를 한 번에 맞춘다
   function syncSideUI(){
     var on = !!state.showSide;
@@ -3048,6 +3235,16 @@
   els.sideLeft.addEventListener('input', function(){ setSideText('sideLeft', els.sideLeft.value); });
   els.sideRight.addEventListener('input', function(){ setSideText('sideRight', els.sideRight.value); });
 
+  // 오른쪽 필름통 — 고른 값은 마지막 설정으로 기억된다(사진별 값이 아니라 전체 설정)
+  els.filmIconChips.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-film]');
+    if (!b) return;
+    state.filmIcon = b.dataset.film;
+    syncFilmIconUI();
+    savePrefs();
+    scheduleRender();
+  });
+
   els.applyMemoBtn.addEventListener('click', function(){
     var item = current();
     if (!item || state.items.length < 2) return;
@@ -3199,6 +3396,7 @@
   //   · 없거나 처음 방문이면 지금까지의 초기값(날짜 OFF · 하단 여백 모드) 유지
   //   · 사진별 EXIF 문구는 저장하지 않으므로 새 사진을 열면 그 사진 EXIF로 채워진다
   loadPrefs();
+  buildFilmChips();
   applyPrefsToUI();
 
   // 테스트/디버그 훅
@@ -3221,6 +3419,9 @@
     side: function(){ var it = current(); return { on: state.showSide, left: it ? (it.sideLeft || '') : '', right: it ? (it.sideRight || '') : '',
                                fs: state.layout ? state.layout.sideFs : 0,
                                pad: state.layout ? state.layout.p : 0,
+                               film: state.filmIcon,
+                               filmBox: (state.layout && state.layout.sideFilmMark) ? { w: state.layout.sideFilmMark.w, h: state.layout.sideFilmMark.h } : null,
+                               filmReserve: state.layout ? state.layout.sideFilmReserve : 0,
                                logo: (state.layout && state.layout.sideLogo) ? { brand: state.layout.sideLogo.brand, style: state.layout.sideLogo.style, w: state.layout.sideLogo.w, h: state.layout.sideLogo.h } : null }; },
     stampText: filmStampText,
     stampGlyph: function(ctx, ch, x, y, w, h){ drawStampGlyph(ctx, ch, x, y, w, h); },
