@@ -152,6 +152,8 @@
     font:inherit;font-size:12.5px;font-weight:560;color:#7b8089;cursor:pointer;line-height:1;
   }
   .chip.is-on{background:#12141a;border-color:#12141a;color:#fff;}
+  .chip:disabled{cursor:default;}
+  .chip.is-off{opacity:.42;}
   .chip small{font-weight:500;opacity:.65;margin-left:2px;}
 
   /* 텍스트 입력 */
@@ -165,6 +167,13 @@
   .field input[type=text]:focus,.field textarea:focus{outline:2px solid #12141a;outline-offset:-1px;background:#fff;}
   .field .hint{font-size:11px;color:#9aa0a9;margin-top:5px;}
   .hint-line{font-size:11px;color:#9aa0a9;margin-top:6px;line-height:1.4;}
+
+  /* 좌우 여백 모드에서 쓰지 않는 하단 항목 — 잠그고 흐리게 보여 준다 */
+  .is-off{opacity:.42;}
+  .field.is-off label{color:#b6bac1;}
+  #sideFields .hint{font-size:11px;color:#9aa0a9;margin-top:5px;line-height:1.5;}
+  .field input:disabled,.field textarea:disabled{background:#f4f5f7;color:#a8acb3;}
+  input[type=range]:disabled{opacity:.45;}
 
   .sub-btn{
     border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;
@@ -310,7 +319,7 @@
     </div>
     <input type="range" id="border" min="0" max="20" step="0.5" value="6" />
 
-    <div class="row" style="margin-top:8px">
+    <div class="row" id="bottomRow" style="margin-top:8px">
       <span class="lbl">하단 여백</span>
       <span class="val" id="bottomVal">14%</span>
     </div>
@@ -391,13 +400,14 @@
     <div id="sideFields" hidden>
       <div class="field" style="margin-top:12px">
         <label for="sideLeft">왼쪽 여백 문구</label>
-        <input type="text" id="sideLeft" placeholder="NIKON FM2" autocomplete="off" maxlength="40" />
+        <input type="text" id="sideLeft" placeholder="iPhone 14 Pro · 24mm f/1.78" autocomplete="off" maxlength="40" />
       </div>
       <div class="field">
         <label for="sideRight">오른쪽 여백 문구</label>
-        <input type="text" id="sideRight" placeholder="KODAK VISION3 250" autocomplete="off" maxlength="40" />
+        <input type="text" id="sideRight" placeholder="f/2.2 · 1/50s · ISO 500" autocomplete="off" maxlength="40" />
       </div>
-      <div class="hint" id="sideHint">사진 바깥 흰 여백에 세로로 인쇄합니다 · 왼쪽은 아래→위, 오른쪽은 위→아래 · 비우면 그리지 않습니다</div>
+      <div class="hint" id="sideHint">왼쪽은 카메라·렌즈, 오른쪽은 조리개·셔터·ISO가 사진마다 EXIF로 자동으로 들어갑니다. 고치면 모든 사진에 같은 문구가 들어갑니다.</div>
+      <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·로고·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리)</div>
     </div>
 
     <div class="row" id="dateStyleRow" style="margin-top:14px">
@@ -512,8 +522,6 @@
     showSpecs: true,
     showDate: false,     // 앱을 열 때마다 항상 OFF로 시작(저장·복원하지 않음). 날짜 입력 또는 칩으로만 켜진다.
     showSide: false,     // 좌우 여백 문구도 항상 OFF로 시작 — 칩으로 직접 켤 때만 그린다.
-    sideLeft: '',        // 왼쪽 여백 문구(모든 사진 공통)
-    sideRight: '',       // 오른쪽 여백 문구(모든 사진 공통)
     dateStyle: 'margin', // 'margin'(하단 여백 표기) | 'film'(사진 위 필름 데이터백 인쇄)
     redDot: true,
     logoStyle: 'auto',   // 'auto'(카메라명/EXIF로 자동) | 'dot' | 'ring' | 'wetzlar' | 'fujifilm' | 'nikon' | 'apple'
@@ -528,7 +536,7 @@
   var els = {};
   ['stage','empty','preview','pickBtn','pickLabel','fileInput','fileMeta','exifBox','exifTable',
    'strip','stripCount','thumbs',
-   'border','bottom','borderVal','bottomVal','textSize','textSizeVal','ratioSeg','ratioVal','bgRow','containRow',
+   'border','bottom','bottomRow','borderVal','bottomVal','textSize','textSizeVal','ratioSeg','ratioVal','bgRow','containRow',
    'contain','line1','line2','date','dateHint','memo','memoHint','toggles','sideFields','sideLeft','sideRight','sideHint','dateStyleRow','dateStyleSeg','dateStyleVal','logoStyleRow','logoStyleSeg','logoStyleVal','brandSeg','logoHint','refillBtn','exifState','textBadge','applyMemoRow','applyMemoBtn',
    'saveBtn','shareBtn','modal','sheetSingle','sheetBatch',
    'outImg','outInfo','downloadBtn','shareSheetBtn','closeBtn',
@@ -801,21 +809,104 @@
      좌우 여백 문구 — 사진 바깥 세로 인쇄 (기본 OFF)
      ═══════════════════════════════════════════════════════════ */
 
-  var SIDE_FONT   = 0.024;   // 글자 크기 ≈ 사진 가로 폭의 2.4%(글씨 크기 슬라이더로 배율 적용)
+  var SIDE_FONT   = 0.030;   // 글자 크기 ≈ 사진 짧은 변의 3.0% (글씨 크기 슬라이더로 배율 적용)
+  var SIDE_MIN    = 0.016;   // 아무리 긴 문구라도 짧은 변의 1.6% 아래로는 줄이지 않는다(깨알 글씨 방지)
   var SIDE_TRACK  = 0.16;    // 자간(em) — 인쇄물 같은 넓은 자간
-  var SIDE_GUTTER = 1.55;    // 글자 높이 + 사진과의 간격이 차지하는 테두리 폭 배수
+  var SIDE_GUTTER = 1.62;    // 글자 높이 + 사진과의 간격이 차지하는 테두리 폭 배수
+
+  // buildLayout(미리보기·저장 모두)에서 글자 폭을 재기 위한 캔버스
+  var sideMeasure = document.createElement('canvas').getContext('2d');
 
   function sideScale(){
     return Math.max(0.3, Math.min(2.5, (state.textSize || 100) / 100));
   }
 
-  // 칩이 OFF면 아예 그리지 않는다(입력해 둔 텍스트는 state에 남아 다시 켜면 돌아온다)
-  function sideTexts(){
+  function sideFontCss(size){ return '600 ' + size + 'px ' + FONT_STACK; }
+
+  function sideTextWidth(text, size){
+    if (!text) return 0;
+    sideMeasure.font = sideFontCss(size);
+    return measureTracked(sideMeasure, text, size * SIDE_TRACK);
+  }
+
+  // 양쪽 문구가 반드시 같은 글자 크기를 쓰도록 한 번에 정한다.
+  // 긴 쪽이 사진 높이를 넘으면 그만큼 줄이고, 하한(SIDE_MIN) 아래로는 내려가지 않는다.
+  function fitSideSize(left, right, maxLen, target, floor){
+    var size = target;
+    var list = [left, right];
+    for (var i = 0; i < list.length; i++){
+      if (!list[i]) continue;
+      var w = sideTextWidth(list[i], target);
+      if (w > maxLen && w > 0) size = Math.min(size, target * maxLen / w);
+    }
+    return Math.max(floor, Math.round(size * 10) / 10);
+  }
+
+  // 하한까지 줄여도 넘치는 문구는 말줄임 — 좌우 크기는 그대로 공통 유지
+  function fitSideText(text, size, maxLen){
+    if (!text) return '';
+    if (sideTextWidth(text, size) <= maxLen) return text;
+    sideMeasure.font = sideFontCss(size);
+    var track = size * SIDE_TRACK;
+    return ellipsize(text, function(t){ return measureTracked(sideMeasure, t, track); }, maxLen);
+  }
+
+  // 칩이 OFF면 아예 그리지 않는다(사진별로 채워 둔 문구는 그대로 남아 다시 켜면 돌아온다)
+  function sideTexts(item){
     var on = !!state.showSide;
+    if (item === undefined) item = current();
     return {
-      left:  on ? cleanStr(state.sideLeft)  : '',
-      right: on ? cleanStr(state.sideRight) : ''
+      left:  (on && item) ? cleanStr(item.sideLeft)  : '',
+      right: (on && item) ? cleanStr(item.sideRight) : ''
     };
+  }
+
+  /* ── EXIF로 기본 문구 만들기 ──
+     왼쪽: 카메라 기종 · 렌즈   (예: LEICA M9 · Summilux 35mm / iPhone 14 Pro · 24mm f/1.78)
+     오른쪽: 조리개 · 셔터스피드 · ISO (예: f/2.2 · 1/50s · ISO 500) */
+
+  function isPhoneCam(ex){
+    var s = cleanStr((ex && (ex.model || ex.camera)) || '');
+    return /^(iphone|ipad|ipod|pixel|sm-|galaxy)/i.test(s) || /iphone|ipad|pixel/i.test(s);
+  }
+
+  // 렌즈 표기를 짧게: "Summilux-M 1:1.4/35 ASPH." → "Summilux-M 35mm"
+  function shortLens(name){
+    var s = cleanStr(name);
+    if (!s) return '';
+    var m = s.match(/^(.*?)\s*\d+:\d+(?:\.\d+)?\s*\/\s*(\d+(?:\.\d+)?)/);
+    if (m){
+      var base = cleanStr(m[1]).replace(/[-–\s]+$/, '');
+      if (base) return base + ' ' + m[2] + 'mm';
+    }
+    return s;
+  }
+
+  // 휴대폰은 렌즈명이 길고 지저분해서 화각(35mm 환산)과 조리개만 쓴다
+  function sideLensLabel(ex){
+    ex = ex || {};
+    if (isPhoneCam(ex)){
+      var mm = '';
+      var f35 = toNum(ex.focal35), fl = toNum(ex.focalLength);
+      if (f35 && isFinite(f35)) mm = Math.round(f35) + 'mm';
+      else if (fl && isFinite(fl)) mm = ex.focal || '';
+      return cleanStr([mm, ex.aperture || ''].filter(Boolean).join(' '));
+    }
+    var lens = shortLens(ex.lens || ex.lensModel);
+    if (lens) return lens;
+    return ex.focal || '';   // 렌즈 정보가 없으면 초점거리라도
+  }
+
+  function autoSideLeft(item){
+    var ex = (item && item.exif) || {};
+    var cam = cleanStr(ex.camera);
+    var lens = sideLensLabel(ex);
+    return cleanStr([cam, lens].filter(Boolean).join(' · '));
+  }
+
+  function autoSideRight(item){
+    var ex = (item && item.exif) || {};
+    return cleanStr([ex.aperture, ex.shutter, ex.isoText].filter(Boolean).join(' · '));
   }
 
   /* ═══════════════════════════════════════════════════════════
@@ -829,52 +920,70 @@
     // 원본 비율: 여백·하단 여백을 가로 폭(pw) 기준으로 계산 → 가로/세로 사진이 같은 열 폭에 놓일 때
     // 테두리 두께·하단 여백 높이·글씨 크기가 똑같이 보인다. (다른 비율은 짧은 변 기준 유지)
     var basis = state.ratio === 'orig' ? pw : Math.min(pw, ph);
-    var p = Math.round(basis * state.border / 100);
-    var E = Math.round(basis * state.bottom / 100);
+    var p0 = Math.round(basis * state.border / 100);
 
-    // 좌우 여백 문구가 켜져 있으면 글자 높이 + 사진과의 간격이 테두리 폭보다 커서 잘리지 않게
-    // 테두리 폭을 그만큼 넓혀 확보한다(테두리 0%에서도 최소 여백이 생긴다).
-    var side = sideTexts();
-    var sideFs = Math.max(6, basis * SIDE_FONT * sideScale());
-    if (side.left || side.right){
-      p = Math.max(p, Math.ceil(sideFs * SIDE_GUTTER));
-    }
+    // 좌우 여백 모드: 하단 추가 여백을 0으로 두어 상하좌우가 같은 흰 테두리가 된다
+    var sideOn = !!state.showSide;
+    var side = sideTexts(item);
+    var E = sideOn ? 0 : Math.round(basis * state.bottom / 100);
 
-    var W, H, cx, cy, cw, ch, sx, sy, sw, sh;
-
-    if (state.ratio === 'orig'){
-      W = pw + p * 2;
-      H = ph + p * 2 + E;
-      cx = p; cy = p; cw = pw; ch = ph;
-      sx = 0; sy = 0; sw = pw; sh = ph;
-    } else {
-      var R = Number(state.ratio);
-      var H1 = ph + p * 2 + E;            // 높이 기준
-      var H2 = (pw + p * 2) / R;          // 폭 기준
-      H = Math.max(120, Math.min(H1, H2));
-      W = R * H;
-      cx = p; cy = p; cw = W - p * 2; ch = H - p * 2 - E;
-      if (cw < 40 || ch < 40){            // 극단 설정 방어
-        cw = Math.max(40, cw); ch = Math.max(40, ch);
-        W = cw + p * 2; H = ch + p * 2 + E;
-      }
-      if (state.contain){
+    function geom(pp, ee){
+      var W, H, cx, cy, cw, ch, sx, sy, sw, sh;
+      if (state.ratio === 'orig'){
+        W = pw + pp * 2;
+        H = ph + pp * 2 + ee;
+        cx = pp; cy = pp; cw = pw; ch = ph;
         sx = 0; sy = 0; sw = pw; sh = ph;
       } else {
-        var s = Math.max(cw / pw, ch / ph);   // cover
-        sw = cw / s; sh = ch / s;
-        sx = (pw - sw) / 2; sy = (ph - sh) / 2;
+        var R = Number(state.ratio);
+        var H1 = ph + pp * 2 + ee;          // 높이 기준
+        var H2 = (pw + pp * 2) / R;         // 폭 기준
+        H = Math.max(120, Math.min(H1, H2));
+        W = R * H;
+        cx = pp; cy = pp; cw = W - pp * 2; ch = H - pp * 2 - ee;
+        if (cw < 40 || ch < 40){            // 극단 설정 방어
+          cw = Math.max(40, cw); ch = Math.max(40, ch);
+          W = cw + pp * 2; H = ch + pp * 2 + ee;
+        }
+        if (state.contain){
+          sx = 0; sy = 0; sw = pw; sh = ph;
+        } else {
+          var s = Math.max(cw / pw, ch / ph);   // cover
+          sw = cw / s; sh = ch / s;
+          sx = (pw - sw) / 2; sy = (ph - sh) / 2;
+        }
       }
+      return { W: W, H: H, p: pp, E: ee, cx: cx, cy: cy, cw: cw, ch: ch,
+               sx: sx, sy: sy, sw: sw, sh: sh };
+    }
+
+    var g = geom(p0, E);
+    var sideFs = 0, sideLeft = '', sideRight = '';
+
+    if (sideOn && (side.left || side.right)){
+      // 좌우 문구 크기는 사진의 짧은 변 기준 — 가로/세로 사진에서 같은 크기로 보인다
+      var sideBasis = Math.min(pw, ph);
+      var target = Math.max(8, sideBasis * SIDE_FONT * sideScale());
+      var floor  = Math.max(7, sideBasis * SIDE_MIN);
+      sideFs = fitSideSize(side.left, side.right, Math.max(8, g.ch * 0.97), target, floor);
+      // 글자 높이 + 여백이 테두리 폭보다 크면 테두리를 넓혀 잘리지 않게 한다
+      var needP = Math.ceil(sideFs * SIDE_GUTTER);
+      if (needP > p0){
+        g = geom(needP, E);
+        sideFs = fitSideSize(side.left, side.right, Math.max(8, g.ch * 0.97), target, floor);
+      }
+      sideLeft  = fitSideText(side.left,  sideFs, Math.max(8, g.ch * 0.97));
+      sideRight = fitSideText(side.right, sideFs, Math.max(8, g.ch * 0.97));
     }
 
     return {
-      W: Math.round(W), H: Math.round(H),
-      p: p, E: E, cx: cx, cy: cy, cw: cw, ch: ch,
-      sx: sx, sy: sy, sw: sw, sh: sh,
+      W: Math.round(g.W), H: Math.round(g.H),
+      p: g.p, E: g.E, cx: g.cx, cy: g.cy, cw: g.cw, ch: g.ch,
+      sx: g.sx, sy: g.sy, sw: g.sw, sh: g.sh,
       pw: pw, ph: ph,
-      basis: basis, sideFs: sideFs,
-      bottomY: cy + ch,                 // 하단 여백 시작
-      bottomH: Math.round(H) - (cy + ch)
+      basis: basis, sideOn: sideOn, sideFs: sideFs, sideLeft: sideLeft, sideRight: sideRight,
+      bottomY: g.cy + g.ch,              // 하단 여백 시작
+      bottomH: Math.round(g.H) - (g.cy + g.ch)
     };
   }
 
@@ -1476,40 +1585,21 @@
   /* ── 좌우 여백 문구 ──
      왼쪽  : 반시계 90°(-90deg) · 아래→위로 읽힘 · 사진 왼쪽 아래 모서리에 시작
      오른쪽: 시계 90°(+90deg)   · 위→아래로 읽힘 · 사진 오른쪽 위 모서리에 시작
-     글자 높이나 길이가 테두리 밖으로 나가지 않도록 여기서 한 번 더 줄인다. */
+     글자 크기·말줄임은 buildLayout 에서 좌우 공통으로 이미 정해 둔다(L.sideFs · L.sideLeft · L.sideRight). */
   function drawSideTexts(ctx, L){
-    var s = sideTexts();
-    if (!s.left && !s.right) return;
+    var left = L.sideLeft || '', right = L.sideRight || '';
+    if (!L.sideFs || (!left && !right)) return;
 
+    var fs = L.sideFs;
     var ink = isDark(state.bg) ? '#F4F5F7' : '#1A1A1A';
-    var fs = L.sideFs || Math.max(6, L.basis * SIDE_FONT * sideScale());
-    var maxLen = Math.max(8, L.ch * 0.97);          // 사진 높이를 넘지 않게(양끝에 약간 숨통)
-    var gap = Math.max(1, fs * 0.55);                // 테두리와 글자 사이 간격
-
-    // 사진 높이보다 긴 문구는 글씨를 줄여 안으로 넣는다. (측정 전에 폰트를 꼭 맞춘다)
-    function fitSide(text, size){
-      var w = 0, track = size * SIDE_TRACK;
-      for (var guard = 0; guard < 10; guard++){
-        ctx.font = '600 ' + size + 'px ' + FONT_STACK;
-        track = size * SIDE_TRACK;
-        w = measureTracked(ctx, text, track);
-        if (w <= maxLen) break;
-        size *= Math.max(0.45, maxLen / w);
-      }
-      ctx.font = '600 ' + size + 'px ' + FONT_STACK;
-      track = size * SIDE_TRACK;
-      return { size: size, track: track, w: measureTracked(ctx, text, track) };
-    }
+    var track = fs * SIDE_TRACK;
+    // 테두리 안에서 글자가 사진 쪽·바깥쪽에 같은 여백으로 놓이게 (베이스라인 위치)
+    var gap = Math.max(1, L.p * 0.5 - fs * 0.26);
 
     function paint(text, side){
       if (!text) return;
-      var fit = fitSide(text, fs);
-      var track = fit.track;
-      if (fit.w > maxLen){
-        text = ellipsize(text, function(t){ return measureTracked(ctx, t, track); }, maxLen);
-      }
       ctx.save();
-      ctx.font = '600 ' + fit.size + 'px ' + FONT_STACK;
+      ctx.font = sideFontCss(fs);
       ctx.fillStyle = ink;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
@@ -1524,8 +1614,8 @@
       ctx.restore();
     }
 
-    paint(s.left, 'left');
-    paint(s.right, 'right');
+    paint(left, 'left');
+    paint(right, 'right');
   }
 
   function drawFrame(ctx, L, item){
@@ -1566,6 +1656,10 @@
       ctx.restore();
     }
     var marginDate = filmDate ? '' : dateRaw;   // 필름 스탬프를 쓸 땐 여백에 날짜를 겹쳐 쓰지 않는다
+
+    // ── 좌우 여백 모드: 하단 여백·하단 문구·로고·메모·여백 날짜를 그리지 않는다
+    //     (테두리는 상하좌우 균일 — buildLayout 에서 E=0 으로 이미 처리)
+    if (st.showSide){ ctx.restore(); return; }
 
     // ── 하단 여백 텍스트
     var bottomH = L.bottomH;
@@ -1754,7 +1848,9 @@
       exif: null,
       dims: null,
       text1: '', text2: '', memo: '', date: '',
+      sideLeft: '', sideRight: '',
       text1Edited: false, text2Edited: false, dateEdited: false,
+      sideLeftEdited: false, sideRightEdited: false,
       thumb: '', img: null, pending: null, failed: false
     };
   }
@@ -2356,6 +2452,7 @@
     updateDateHint();
     els.memo.value = item.memo || '';
     updateMemoHint();
+    syncSideUI();
     renderMeta();
     renderExifTable(item.exif, item);
   }
@@ -2432,6 +2529,15 @@
       item.date = ex.date || '';
       item.dateEdited = false;
     }
+    // 좌우 여백 문구도 사진마다 그 사진의 EXIF로 — 직접 고치지 않은 사진만 다시 된다
+    if (force || !item.sideLeftEdited){
+      item.sideLeft = autoSideLeft(item);
+      item.sideLeftEdited = false;
+    }
+    if (force || !item.sideRightEdited){
+      item.sideRight = autoSideRight(item);
+      item.sideRightEdited = false;
+    }
   }
 
   function refillAllAuto(){
@@ -2473,7 +2579,7 @@
     syncDateStyleUI();
   }
 
-  // 좌우 여백 문구 ON/OFF — 칩·입력칸을 한 번에 맞춘다 (텍스트는 state에 남겨 다시 켜면 돌아온다)
+  // 좌우 여백 문구 ON/OFF — 칩·입력칸과 하단 항목의 사용 가능 여부를 한 번에 맞춘다
   function syncSideUI(){
     var on = !!state.showSide;
     els.sideFields.hidden = !on;
@@ -2482,8 +2588,35 @@
       chip.classList.toggle('is-on', on);
       chip.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    if (document.activeElement !== els.sideLeft)  els.sideLeft.value  = state.sideLeft  || '';
-    if (document.activeElement !== els.sideRight) els.sideRight.value = state.sideRight || '';
+
+    // 좌우 여백 모드에서는 하단 여백·하단 문구(카메라·정보·메모)를 쓰지 않는다
+    // → 슬라이더·입력칸을 잠그고 흐리게 보여 준다 (끄면 그대로 돌아온다)
+    if (els.bottomRow) els.bottomRow.classList.toggle('is-off', on);
+    if (els.bottom){
+      els.bottom.disabled = on;
+      els.bottom.classList.toggle('is-off', on);
+    }
+    [els.line1, els.line2, els.memo].forEach(function(el){
+      if (!el) return;
+      el.disabled = on;
+      var f = el.closest ? el.closest('.field') : el.parentNode;
+      if (f) f.classList.toggle('is-off', on);
+    });
+
+    // 하단 문구·로고에만 영향을 주는 칩은 이 모드에서 쓸 수 없게 잠근다(날짜·필름 스탬프는 사진 안쪽이라 둔다)
+    var lockChips = { showCam: 1, showLens: 1, showSpecs: 1, redDot: 1 };
+    Array.prototype.forEach.call(els.toggles.querySelectorAll('button[data-toggle]'), function(b){
+      var k = b.dataset.toggle;
+      if (k === 'showSide') return;
+      var lock = on && !!lockChips[k];
+      b.disabled = lock;
+      b.classList.toggle('is-off', lock);
+    });
+
+    // 입력칸은 지금 사진의 문구(직접 고치지 않았으면 그 사진의 EXIF)를 보여 준다
+    var item = current();
+    if (document.activeElement !== els.sideLeft)  els.sideLeft.value  = item ? (item.sideLeft  || '') : '';
+    if (document.activeElement !== els.sideRight) els.sideRight.value = item ? (item.sideRight || '') : '';
   }
 
   function updateMemoHint(){
@@ -2592,10 +2725,11 @@
 
   function syncLogoStyleUI(){
     var on = !!state.redDot;
-    els.logoStyleSeg.setAttribute('aria-disabled', on ? 'false' : 'true');
-    els.brandSeg.setAttribute('aria-disabled', on ? 'false' : 'true');
-    els.logoStyleRow.style.opacity = on ? '1' : '.45';
-    els.logoHint.style.opacity = on ? '1' : '.45';
+    var usable = on && !state.showSide;      // 좌우 여백 모드에서는 하단 로고를 그리지 않는다
+    els.logoStyleSeg.setAttribute('aria-disabled', usable ? 'false' : 'true');
+    els.brandSeg.setAttribute('aria-disabled', usable ? 'false' : 'true');
+    els.logoStyleRow.style.opacity = usable ? '1' : '.45';
+    els.logoHint.style.opacity = usable ? '1' : '.45';
     Array.prototype.forEach.call(
       els.logoStyleSeg.querySelectorAll('button[data-logo]'), function(b){
         b.setAttribute('aria-pressed', b.dataset.logo === state.logoStyle ? 'true' : 'false');
@@ -2614,7 +2748,7 @@
   }
 
   function onLogoPick(e){
-    if (!state.redDot) return;
+    if (!state.redDot || state.showSide) return;
     var b = e.target.closest('button[data-logo]');
     if (!b) return;
     var pick = b.dataset.logo;
@@ -2681,34 +2815,43 @@
     scheduleRender();
   });
 
-  els.sideLeft.addEventListener('input', function(){
-    state.sideLeft = els.sideLeft.value;
+  // 좌우 여백 문구 — 직접 고치면 모든 사진에 같은 문구를 쓴다(고치지 않은 사진은 그 사진의 EXIF)
+  function setSideText(key, value){
+    var item = current();
+    if (!item) return;
+    for (var i = 0; i < state.items.length; i++){
+      state.items[i][key] = value;
+      state.items[i][key + 'Edited'] = true;
+    }
     scheduleRender();
-  });
-  els.sideRight.addEventListener('input', function(){
-    state.sideRight = els.sideRight.value;
-    scheduleRender();
-  });
+  }
+  els.sideLeft.addEventListener('input', function(){ setSideText('sideLeft', els.sideLeft.value); });
+  els.sideRight.addEventListener('input', function(){ setSideText('sideRight', els.sideRight.value); });
 
   els.applyMemoBtn.addEventListener('click', function(){
     var item = current();
     if (!item || state.items.length < 2) return;
     var text1 = els.line1.value, text2 = els.line2.value, date = els.date.value, memo = els.memo.value;
+    var sideL = els.sideLeft.value, sideR = els.sideRight.value;
     for (var i = 0; i < state.items.length; i++){
       var it = state.items[i];
-      it.text1 = text1; it.text1Edited = true;
-      it.text2 = text2; it.text2Edited = true;
-      it.date = date; it.dateEdited = true;
-      it.memo = memo;
+      if (!state.showSide){
+        // 좌우 여백 모드에서는 하단 문구를 쓰지 않으므로 하단 칸은 건드리지 않는다
+        it.text1 = text1; it.text1Edited = true;
+        it.text2 = text2; it.text2Edited = true;
+        it.date = date; it.dateEdited = true;
+        it.memo = memo;
+      }
+      it.sideLeft = sideL; it.sideLeftEdited = true;
+      it.sideRight = sideR; it.sideRightEdited = true;
     }
-    // 좌우 여백 문구는 모든 사진에 똑같이 들어가는 설정 — 켜짐 상태·문구를 함께 반영한다
-    state.sideLeft = els.sideLeft.value;
-    state.sideRight = els.sideRight.value;
     syncSideUI();
     syncLogoStyleUI();
     scheduleRender();
     updateMemoHint();
-    toast(state.items.length + '장에 같은 텍스트(카메라·정보·날짜·메모·좌우 여백 문구)를 적용했습니다');
+    toast(state.showSide
+      ? (state.items.length + '장에 좌우 여백 문구를 적용했습니다')
+      : (state.items.length + '장에 같은 텍스트(카메라·정보·날짜·메모·좌우 여백 문구)를 적용했습니다'));
   });
 
   els.toggles.addEventListener('click', function(e){
@@ -2723,7 +2866,7 @@
     state[key] = !state[key];
     b.classList.toggle('is-on', state[key]);
     b.setAttribute('aria-pressed', state[key] ? 'true' : 'false');
-    if (key === 'showSide') syncSideUI();
+    if (key === 'showSide'){ syncSideUI(); syncLogoStyleUI(); }
     if (key === 'showLens' || key === 'showSpecs') refillAllAuto();
     if (key === 'redDot') syncLogoStyleUI();
     scheduleRender();
@@ -2839,7 +2982,7 @@
       return cv ? cv.toDataURL('image/jpeg', 0.95) : null;
     },
     build: function(){ return exportCanvas(current()); },
-    side: function(){ return { on: state.showSide, left: state.sideLeft, right: state.sideRight,
+    side: function(){ var it = current(); return { on: state.showSide, left: it ? (it.sideLeft || '') : '', right: it ? (it.sideRight || '') : '',
                                fs: state.layout ? state.layout.sideFs : 0,
                                pad: state.layout ? state.layout.p : 0 }; },
     stampText: filmStampText,
