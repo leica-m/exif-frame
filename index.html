@@ -407,7 +407,7 @@
         <input type="text" id="sideRight" placeholder="f/2.2 · 1/50s · ISO 500" autocomplete="off" maxlength="40" />
       </div>
       <div class="hint" id="sideHint">왼쪽은 카메라·렌즈, 오른쪽은 조리개·셔터·ISO가 사진마다 EXIF로 자동으로 들어갑니다. 고치면 모든 사진에 같은 문구가 들어갑니다.</div>
-      <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·로고·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리)</div>
+      <div class="hint" id="sideHint2" style="margin-top:4px">좌우 여백 모드에서는 하단 여백·하단 문구·메모를 그리지 않습니다 (상하좌우 균일한 흰 테두리). 로고를 켜면 왼쪽 문구 앞에 함께 인쇄됩니다.</div>
     </div>
 
     <div class="row" id="dateStyleRow" style="margin-top:14px">
@@ -814,6 +814,8 @@
   var SIDE_TRACK  = 0.16;    // 자간(em) — 인쇄물 같은 넓은 자간
   var SIDE_GUTTER = 1.62;    // 글자 높이 + 사진과의 간격이 차지하는 테두리 폭 배수
   var SIDE_GAP    = 0.35;    // 사진 경계에서 글자 잉크까지의 간격 (글자 크기 배수) — 테두리 폭과 무관하게 고정
+  var SIDE_MARK_GAP = 0.34;  // 로고와 왼쪽 문구 사이 간격 (글자 크기 배수)
+  var SIDE_MARK_H = 1.15;    // 좌우 여백 로고의 높이 (글자 크기 배수)
 
   // buildLayout(미리보기·저장 모두)에서 글자 폭을 재기 위한 캔버스
   var sideMeasure = document.createElement('canvas').getContext('2d');
@@ -832,15 +834,36 @@
 
   // 양쪽 문구가 반드시 같은 글자 크기를 쓰도록 한 번에 정한다.
   // 긴 쪽이 사진 높이를 넘으면 그만큼 줄이고, 하한(SIDE_MIN) 아래로는 내려가지 않는다.
-  function fitSideSize(left, right, maxLen, target, floor){
+  // leftReserve: 왼쪽 문구 앞(사진 모서리 쪽)에 로고가 차지할 길이 — 왼쪽만 그만큼 짧게 본다.
+  function fitSideSize(left, right, maxLen, target, floor, leftReserve){
     var size = target;
-    var list = [left, right];
+    var list = [
+      { t: left,  room: maxLen - (leftReserve || 0) },
+      { t: right, room: maxLen }
+    ];
     for (var i = 0; i < list.length; i++){
-      if (!list[i]) continue;
-      var w = sideTextWidth(list[i], target);
-      if (w > maxLen && w > 0) size = Math.min(size, target * maxLen / w);
+      if (!list[i].t || list[i].room <= 0) continue;
+      var w = sideTextWidth(list[i].t, target);
+      if (w > list[i].room && w > 0) size = Math.min(size, target * list[i].room / w);
     }
-    return Math.max(floor, Math.round(size * 10) / 10);
+    return Math.max(floor, Math.floor(size * 10) / 10);   // 내림 — 반올림으로 0.1px 넘치면 말줌임되는 것을 막는다
+  }
+
+  // 좌우 여백용 로고 상자 — 높이를 글자 크기(fs)의 SIDE_MARK_H 배로 맞추고, 폭은 원본 종횡비 그대로.
+  // (하단 여백의 logoBox 와 같은 모양·비율이되 세로쓰기 문구에 맞는 크기로 키운 값)
+  function sideLogoBox(size, brand, style){
+    if (!brand) return null;
+    var H = Math.max(6, size * SIDE_MARK_H);
+    if (brand === 'leica'){                     // 레드닷·블랙 링·Wetzlar 모두 그린 지름이 H 로 같도록
+      var r = H / 2;
+      if (style === 'ring') r = H / 2 / 1.135;        // 검은 링 두께까지 포함
+      else if (style === 'wetzlar') r = H / 2 / 1.05; // 배지 테두리까지 포함
+      return { w: r * 2, h: r * 2, r: r };
+    }
+    if (brand === 'fujifilm'){ var hf = H * 0.72; return { w: hf * BRAND_ASPECT.fujifilm, h: hf }; }
+    if (brand === 'nikon')   { var hn = H * 0.92; return { w: hn * 2.03, h: hn }; }
+    if (brand === 'apple')   { var ha = H * 0.98; return { w: ha * BRAND_ASPECT.apple, h: ha }; }
+    return null;
   }
 
   // 하한까지 줄여도 넘치는 문구는 말줄임 — 좌우 크기는 그대로 공통 유지
@@ -959,22 +982,56 @@
     }
 
     var g = geom(p0, E);
-    var sideFs = 0, sideLeft = '', sideRight = '';
+    var sideFs = 0, sideLeft = '', sideRight = '', sideLogo = null;
+    var sideReserve = 0;
 
-    if (sideOn && (side.left || side.right)){
+    // 로고 칩이 켜져 있고 브랜드가 판별되면 좌우 여백에도 로고를 그린다
+    var sideBrand = (sideOn && state.redDot) ? activeBrand(item) : '';
+    var sideLogoStyle = activeLeicaStyle();
+
+    if (sideOn && (side.left || side.right || sideBrand)){
       // 좌우 문구 크기는 사진의 짧은 변 기준 — 가로/세로 사진에서 같은 크기로 보인다
       var sideBasis = Math.min(pw, ph);
       var target = Math.max(8, sideBasis * SIDE_FONT * sideScale());
       var floor  = Math.max(7, sideBasis * SIDE_MIN);
-      sideFs = fitSideSize(side.left, side.right, Math.max(8, g.ch * 0.97), target, floor);
+
+      // 로고는 왼쪽 문구 앞에 놓이므로 그 길이(폭+간격)만큼 왼쪽 문구의 여유를 줄여 잡는다.
+      // 로고 크기 자체가 글자 크기에 비례하므로 몇 번 돌려 수렴시킨다(로고가 커지면 글자가 작아지는 관계).
+      var fitSide = function(gg){
+        var maxLen = Math.max(8, gg.ch * 0.97);
+        var fs = fitSideSize(side.left, side.right, maxLen, target, floor, 0);
+        var box = null, reserve = 0;
+        for (var pass = 0; pass < 6; pass++){
+          box = sideBrand ? sideLogoBox(fs, sideBrand, sideLogoStyle) : null;
+          reserve = box ? Math.min(box.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
+          var need = Math.max(sideTextWidth(side.left, fs) + reserve, sideTextWidth(side.right, fs));
+          if (!need || need <= maxLen * 0.999){ break; }
+          var next = Math.max(floor, fs * maxLen / need);
+          if (next >= fs - 0.05){ break; }     // 하한에 닿아 더 줄일 수 없으면 말줄임에 맡긴다
+          fs = Math.floor(next * 10) / 10;
+        }
+        box = sideBrand ? sideLogoBox(fs, sideBrand, sideLogoStyle) : null;
+        reserve = box ? Math.min(box.w + fs * SIDE_MARK_GAP, maxLen * 0.7) : 0;
+        return { fs: fs, box: box, reserve: reserve, maxLen: maxLen };
+      };
+
+      var fit = fitSide(g);
+      sideFs = fit.fs;
       // 글자 높이 + 여백이 테두리 폭보다 크면 테두리를 넓혀 잘리지 않게 한다
       var needP = Math.ceil(sideFs * SIDE_GUTTER);
       if (needP > p0){
         g = geom(needP, E);
-        sideFs = fitSideSize(side.left, side.right, Math.max(8, g.ch * 0.97), target, floor);
+        fit = fitSide(g);
+        sideFs = fit.fs;
       }
-      sideLeft  = fitSideText(side.left,  sideFs, Math.max(8, g.ch * 0.97));
-      sideRight = fitSideText(side.right, sideFs, Math.max(8, g.ch * 0.97));
+      if (fit.box){
+        sideLogo = fit.box;
+        sideLogo.brand = sideBrand;
+        sideLogo.style = sideLogoStyle;
+        sideReserve = Math.min(fit.box.w + sideFs * SIDE_MARK_GAP, fit.maxLen * 0.7);
+      }
+      sideLeft  = fitSideText(side.left,  sideFs, Math.max(8, fit.maxLen - sideReserve));
+      sideRight = fitSideText(side.right, sideFs, Math.max(8, fit.maxLen));
     }
 
     return {
@@ -983,6 +1040,7 @@
       sx: g.sx, sy: g.sy, sw: g.sw, sh: g.sh,
       pw: pw, ph: ph,
       basis: basis, sideOn: sideOn, sideFs: sideFs, sideLeft: sideLeft, sideRight: sideRight,
+      sideLogo: sideLogo, sideReserve: sideReserve,
       bottomY: g.cy + g.ch,              // 하단 여백 시작
       bottomH: Math.round(g.H) - (g.cy + g.ch)
     };
@@ -1589,13 +1647,16 @@
      글자 크기·말줄임은 buildLayout 에서 좌우 공통으로 이미 정해 둔다(L.sideFs · L.sideLeft · L.sideRight). */
   function drawSideTexts(ctx, L){
     var left = L.sideLeft || '', right = L.sideRight || '';
-    if (!L.sideFs || (!left && !right)) return;
+    var logo = L.sideLogo || null;
+    if (!L.sideFs || (!left && !right && !logo)) return;
 
     var fs = L.sideFs;
-    var ink = isDark(state.bg) ? '#F4F5F7' : '#1A1A1A';
+    var dark = isDark(state.bg);
+    var ink = dark ? '#F4F5F7' : '#1A1A1A';
     var track = fs * SIDE_TRACK;
     // 문구는 테두리 폭과 무관하게 항상 사진 바로 옆에 붙는다 — 간격은 글자 크기의 0.35배 고정
     var gap = Math.max(1, Math.round(fs * SIDE_GAP));
+    var markGap = Math.max(1, Math.round(fs * SIDE_MARK_GAP));
 
     function paint(text, side){
       if (!text) return;
@@ -1620,7 +1681,31 @@
       ctx.restore();
     }
 
-    paint(left, 'left');
+    // 왼쪽: 로고 → (간격) → 문구를 한 번 회전한 좌표계에서 이어 그린다.
+    //  · 로고는 높이 fs×1.15, 기준선에서 0.34fs 위(사진 바깥쪽)에 가운데를 두어 글자와 나란히 앉힌다
+    //  · 문구는 로고 폭 + 간격 뒤에서 시작해 사진 위쪽으로 흐른다
+    if (left || logo){
+      ctx.save();
+      ctx.font = sideFontCss(fs);
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      var ldesc = 0;
+      try { ldesc = Math.max(0, ctx.measureText(left || 'Hg').actualBoundingBoxDescent || 0); } catch(e){}
+      ctx.translate(L.cx - (gap + ldesc), L.cy + L.ch);   // 사진 왼쪽 아래 모서리
+      ctx.rotate(-Math.PI / 2);
+      var markX = 0;
+      if (logo){
+        drawBrandMark(ctx, 0, -fs * 0.34, logo, logo.brand, logo.style, dark);
+        markX = logo.w + markGap;
+      }
+      if (left){
+        ctx.fillStyle = ink;
+        fillTracked(ctx, left, markX, 0, track);
+      }
+      ctx.restore();
+    }
+
     paint(right, 'right');
   }
 
@@ -1663,8 +1748,8 @@
     }
     var marginDate = filmDate ? '' : dateRaw;   // 필름 스탬프를 쓸 땐 여백에 날짜를 겹쳐 쓰지 않는다
 
-    // ── 좌우 여백 모드: 하단 여백·하단 문구·로고·메모·여백 날짜를 그리지 않는다
-    //     (테두리는 상하좌우 균일 — buildLayout 에서 E=0 으로 이미 처리)
+    // ── 좌우 여백 모드: 하단 여백·하단 문구·메모·여백 날짜를 그리지 않는다
+    //     (로고는 위쪽 drawSideTexts 에서 왼쪽 문구 알에 그렸다 · 테두리는 상하좌우 균일 — buildLayout 에서 E=0)
     if (st.showSide){ ctx.restore(); return; }
 
     // ── 하단 여백 텍스트
@@ -2609,8 +2694,9 @@
       if (f) f.classList.toggle('is-off', on);
     });
 
-    // 하단 문구·로고에만 영향을 주는 칩은 이 모드에서 쓸 수 없게 잠근다(날짜·필름 스탬프는 사진 안쪽이라 둔다)
-    var lockChips = { showCam: 1, showLens: 1, showSpecs: 1, redDot: 1 };
+    // 하단 문구에만 영향을 주는 칩은 이 모드에서 쓸 수 없게 잠근다.
+    // 로고(redDot)는 좌우 여백에서도 쓰이므로 잠그지 않고, 날짜·필름 스탬프는 사진 안쪽이라 둔다
+    var lockChips = { showCam: 1, showLens: 1, showSpecs: 1 };
     Array.prototype.forEach.call(els.toggles.querySelectorAll('button[data-toggle]'), function(b){
       var k = b.dataset.toggle;
       if (k === 'showSide') return;
@@ -2731,7 +2817,7 @@
 
   function syncLogoStyleUI(){
     var on = !!state.redDot;
-    var usable = on && !state.showSide;      // 좌우 여백 모드에서는 하단 로고를 그리지 않는다
+    var usable = on;                         // 좌우 여백 모드에서도 로고를 고를 수 있다
     els.logoStyleSeg.setAttribute('aria-disabled', usable ? 'false' : 'true');
     els.brandSeg.setAttribute('aria-disabled', usable ? 'false' : 'true');
     els.logoStyleRow.style.opacity = usable ? '1' : '.45';
@@ -2754,7 +2840,7 @@
   }
 
   function onLogoPick(e){
-    if (!state.redDot || state.showSide) return;
+    if (!state.redDot) return;
     var b = e.target.closest('button[data-logo]');
     if (!b) return;
     var pick = b.dataset.logo;
@@ -2990,7 +3076,8 @@
     build: function(){ return exportCanvas(current()); },
     side: function(){ var it = current(); return { on: state.showSide, left: it ? (it.sideLeft || '') : '', right: it ? (it.sideRight || '') : '',
                                fs: state.layout ? state.layout.sideFs : 0,
-                               pad: state.layout ? state.layout.p : 0 }; },
+                               pad: state.layout ? state.layout.p : 0,
+                               logo: (state.layout && state.layout.sideLogo) ? { brand: state.layout.sideLogo.brand, style: state.layout.sideLogo.style, w: state.layout.sideLogo.w, h: state.layout.sideLogo.h } : null }; },
     stampText: filmStampText,
     stampGlyph: function(ctx, ch, x, y, w, h){ drawStampGlyph(ctx, ch, x, y, w, h); },
     brand: function(){ return { style: state.logoStyle, leicaStyle: state.leicaStyle,
