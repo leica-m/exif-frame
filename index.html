@@ -1096,9 +1096,10 @@
     var img = item && item.img;
     if (!img) return null;
     var pw = img.width, ph = img.height;
-    // 원본 비율: 여백·하단 여백을 가로 폭(pw) 기준으로 계산 → 가로/세로 사진이 같은 열 폭에 놓일 때
-    // 테두리 두께·하단 여백 높이·글씨 크기가 똑같이 보인다. (다른 비율은 짧은 변 기준 유지)
-    var basis = state.ratio === 'orig' ? pw : Math.min(pw, ph);
+    // 여백·하단 여백은 비율과 상관없이 사진의 '짧은 변' 기준으로 계산한다.
+    //  3000×2000 가로와 2000×3000 세로가 같은 설정에서 테두리 두께(p)·하단 여백(E)이
+    //  픽셀 단위로 똑같아진다(PC에서 원본 크기로 나란히 놓았을 때 두께가 같아 보인다).
+    var basis = Math.min(pw, ph);
     var p0 = Math.round(basis * state.border / 100);
 
     // 좌우 여백 모드: 하단 추가 여백을 0으로 두어 상하좌우가 같은 흰 테두리가 된다
@@ -1147,12 +1148,13 @@
     var sideFilm = (sideOn && state.filmIcon && state.filmIcon !== 'none') ? state.filmIcon : '';
 
     if (sideOn && (side.left || side.right || sideBrand || sideFilm)){
-      // 좌우 문구 크기는 '완성된 프레임의 가로 폭(gg.W)' 기준.
-      //  · 테두리 두께·하단 여백과 같은 폭에서 나온 값이라, 같은 폭으로 나란히 놓았을 때
-      //    가로·세로 사진의 여백 대비 글자 비율(fs / W)이 같아진다.
+      // 좌우 문구 크기는 '사진 짧은 변 + 테두리 두 겹(gg.p)' 기준.
+      //  · 여백 두께(p0·E)와 같은 짧은 변에서 나온 값이라, 가로 사진과 세로 사진의
+      //    글자 크기(sideFs)가 픽셀 단위로 똑같아진다(프레임 가로 폭 W 는 사진 방향에 따라
+      //    달라지므로 기준으로 쓰지 않는다).
       //  · 사진이 길게 누워 문구가 사진 변 길이를 넘을 때만 fitSideSize 가 그만큼 줄인다(클램프).
       var sideTarget = function(gg){
-        var wb = Math.max(1, gg.W);
+        var wb = Math.max(1, basis + gg.p * 2);
         return { target: Math.max(8, wb * SIDE_FONT * sideScale()),
                  floor:  Math.max(7, wb * SIDE_MIN) };
       };
@@ -1214,7 +1216,7 @@
       p: g.p, E: g.E, cx: g.cx, cy: g.cy, cw: g.cw, ch: g.ch,
       sx: g.sx, sy: g.sy, sw: g.sw, sh: g.sh,
       pw: pw, ph: ph,
-      basis: basis, sideOn: sideOn, sideFs: sideFs, sideLeft: sideLeft, sideRight: sideRight,
+      basis: basis, refW: basis + g.p * 2, sideOn: sideOn, sideFs: sideFs, sideLeft: sideLeft, sideRight: sideRight,
       sideLogo: sideLogo, sideReserve: sideReserve,
       sideFilm: sideFilm, sideFilmMark: sideFilmMark, sideFilmReserve: sideFilmReserve,
       bottomY: g.cy + g.ch,              // 하단 여백 시작
@@ -2057,7 +2059,8 @@
     // CAM_SCALE: 카메라기종(첫째 줄)만 기준 대비 10% 작게 — 둘째 줄·메모는 기준 크기를 그대로 둔다.
     var CAM_SCALE = 0.90;
     function measureBlock(k){
-      var base = Math.max(4, Math.min(bottomH * 0.30, L.W * 0.047) * k);
+      // 하단 글씨 크기도 사진 짧은 변 기준(L.refW)으로 정한다 → 가로·세로 사진에서 같은 크기
+      var base = Math.max(4, Math.min(bottomH * 0.30, L.refW * 0.047) * k);
       fs1 = base * CAM_SCALE;
       fs2 = base * 0.60;
       fsMemo = base * 0.56;
@@ -2094,13 +2097,13 @@
     }
 
     // 문구는 하단 여백의 한가운데가 아니라 사진 바로 아래 고정 간격에 붙인다.
-    //  - idealTop: 사진 아래 여백 W×0.026 (가로 폭 기준 → 가로/세로 원본 사진에서 간격이 똑같다)
-    //  - 아래에 그만큼 숨통(0.052W)이 남지 않는 좁은 여백에서는 지금처럼 가운데 정렬
-    //  - 여백이 아무리 커도 캔버스 밖으로 넘치지 않게 H - blockH - 0.015W 로 한 번 더 막는다
-    var idealTop = L.bottomY + Math.round(L.W * 0.026);
+    //  - idealTop: 사진 아래 여백 '짧은 변 × 0.026' (가로·세로 원본 사진에서 간격이 똑같다)
+    //  - 아래에 그만큼 숨통(0.052)이 남지 않는 좁은 여백에서는 지금처럼 가운데 정렬
+    //  - 여백이 아무리 커도 캔버스 밖으로 넘치지 않게 H - blockH - 0.015 로 한 번 더 막는다
+    var idealTop = L.bottomY + Math.round(L.refW * 0.026);
     var centerTop = L.bottomY + Math.max((bottomH - blockH) / 2, bottomH * 0.09);
-    var top = (bottomH - blockH >= Math.round(L.W * 0.052))
-      ? Math.min(idealTop, L.H - blockH - Math.round(L.W * 0.015))
+    var top = (bottomH - blockH >= Math.round(L.refW * 0.052))
+      ? Math.min(idealTop, L.H - blockH - Math.round(L.refW * 0.015))
       : centerTop;
     if (top < L.bottomY) top = L.bottomY;
 
