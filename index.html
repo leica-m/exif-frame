@@ -268,6 +268,31 @@
     opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;white-space:nowrap;max-width:90vw;
   }
   .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ══ 폰(≤719px) ══
+     화면을 위아래 두 칸으로 쪼개 설정이 좁은 스크롤 창(약 330px)에 갇히던 구조를 없앤다.
+     · 페이지 전체가 한 줄로 자연스럽게 스크롤된다(중첩 스크롤 없음)
+     · 미리보기는 30vh 안쪽으로 줄여, 설정을 쓸어올리면 바로 넓은 화면을 쓴다
+     · 손가락 터치 영역(슬라이더·세그먼트·칩·입력칸)을 키워 스크롤 중 오작동을 줄인다 */
+  @media (max-width: 719px){
+    html,body{height:auto;}
+    body{display:block;min-height:100dvh;}
+    .appbar{padding:calc(8px + env(safe-area-inset-top)) 16px 0;}
+    .stage{height:30vh;min-height:170px;max-height:270px;padding:6px 16px 10px;}
+    .strip{padding:0 12px 6px;}
+    .panel{overflow:visible;flex:0 0 auto;padding:4px 12px calc(104px + env(safe-area-inset-bottom));}
+    .actionbar{padding:8px 12px calc(8px + env(safe-area-inset-bottom));}
+    /* 터치 영역 — 스크롤하다 살짝 스칠 때 값이 튀지 않을 만큼 넉넉하게 */
+    input[type=range]{height:34px;margin:0;touch-action:pan-y;}
+    input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-11px;}
+    input[type=range]::-moz-range-thumb{width:24px;height:24px;}
+    .seg button{padding:11px 2px;}
+    .chip{padding:9px 13px;font-size:13px;}
+    .field input[type=text],.field textarea{padding:12px;font-size:15px;}
+    .sub-btn{padding:11px 14px;}
+    .row + .row{margin-top:14px;}
+    details.exifbox summary{padding:6px 0;}
+  }
 </style>
 </head>
 <body>
@@ -304,7 +329,9 @@
     <div class="seg" id="marginModeSeg" role="group" aria-label="여백 배치">
       <button type="button" data-margin="bottom" aria-pressed="true">하단 여백</button>
       <button type="button" data-margin="side" aria-pressed="false">좌우 여백</button>
+      <button type="button" data-margin="blank" aria-pressed="false">여백만</button>
     </div>
+    <div class="hint-line" id="blankHint" hidden>문구·메모·로고·필름통·날짜 없이 여백(테두리·아래 여백·배경)만 남깁니다. 아래 여백 폭은 ‘프레임’ 카드의 하단 여백으로 조절합니다.</div>
 
     <!-- 좌우 여백 문구 (좌우 여백을 고를 때만 입력칸이 열린다 · 선택 바로 아래) -->
     <div id="sideFields" hidden>
@@ -360,11 +387,13 @@
     </div>
     <input type="range" id="bottom" min="0" max="40" step="0.5" value="14" />
 
-    <div class="row" style="margin-top:8px">
-      <span class="lbl">글씨 크기</span>
-      <span class="val" id="textSizeVal">100%</span>
+    <div id="textSizeWrap">
+      <div class="row" style="margin-top:8px">
+        <span class="lbl">글씨 크기</span>
+        <span class="val" id="textSizeVal">100%</span>
+      </div>
+      <input type="range" id="textSize" min="60" max="160" step="5" value="100" />
     </div>
-    <input type="range" id="textSize" min="60" max="160" step="5" value="100" />
 
     <div class="row" style="margin-top:14px">
       <span class="lbl">비율</span>
@@ -394,8 +423,8 @@
     </div>
   </section>
 
-  <!-- 문구 -->
-  <section class="card">
+  <!-- 문구 (여백만 모드에서는 통째로 숨긴다) -->
+  <section class="card" id="textCard">
     <h2>문구 <span class="badge" id="textBadge" hidden></span></h2>
 
     <div class="field">
@@ -541,7 +570,8 @@
     showLens: true,
     showSpecs: true,
     showDate: false,     // 최초 방문 기본값 — 이후에는 마지막으로 고른 값(localStorage)을 되살린다.
-    showSide: false,     // 좌우 여백 문구 ON/OFF — '여백 배치'에서 고른 값을 기억한다.
+    marginMode: 'bottom',// '여백 배치' — 'bottom'(하단 여백) | 'side'(좌우 여백) | 'blank'(여백만 · 문구 없음)
+    showSide: false,     // marginMode==='side' 를 따라가는 값(그리기 코드가 그대로 쓴다) — 항상 함께 맞춘다
     filmIcon: 'none',    // 오른쪽 문구 앞 필름통 — 'none' | 'classic' | 'kodak' | 'fuji' | 'cinestill'
     dateStyle: 'margin', // 'margin'(하단 여백 표기) | 'film'(사진 위 필름 데이터백 인쇄)
     redDot: true,
@@ -563,6 +593,7 @@
 
   var PREFS_KEY = 'exif_frame_prefs_v1';
   var PREF_BOOL = ['contain','showCam','showLens','showSpecs','showDate','showSide','redDot'];
+  var MARGIN_MODE_SET = { bottom: 1, side: 1, blank: 1 };
   var PREF_NUM  = { border: [0, 20], bottom: [0, 40], textSize: [60, 160] };
   var RATIO_SET = { orig: 1, '0.8': 1, '1': 1 };
   var BG_SET    = { '#ffffff': 1, '#f7f2e8': 1, '#15171c': 1 };
@@ -576,6 +607,7 @@
     for (var k in PREF_NUM) p[k] = state[k];
     p.ratio = state.ratio;
     p.bg = state.bg;
+    p.marginMode = state.marginMode;
     p.dateStyle = state.dateStyle;
     p.filmIcon = state.filmIcon;
     p.logoStyle = state.logoStyle;
@@ -605,6 +637,10 @@
       if (typeof p.filmIcon === 'string' && FILM_ICON_SET[p.filmIcon]) state.filmIcon = p.filmIcon;
       if (typeof p.logoStyle === 'string' && LOGO_STYLE_SET[p.logoStyle]) state.logoStyle = p.logoStyle;
       if (typeof p.leicaStyle === 'string' && LEICA_STYLE_SET[p.leicaStyle]) state.leicaStyle = p.leicaStyle;
+      // 예전 저장값은 showSide(참/거짓)만 있었다 — 그것으로 여백 배치를 되살린다
+      if (typeof p.marginMode === 'string' && MARGIN_MODE_SET[p.marginMode]) state.marginMode = p.marginMode;
+      else state.marginMode = state.showSide ? 'side' : 'bottom';
+      state.showSide = state.marginMode === 'side';
       return true;
     } catch(e){ return false; }
   }
@@ -654,7 +690,7 @@
    'border','bottom','bottomRow','borderVal','bottomVal','textSize','textSizeVal','ratioSeg','ratioVal','bgRow','containRow',
    'contain','line1','line2','date','dateHint','memo','memoHint','toggles','sideFields','sideLeft','sideRight','sideHint',
    'filmIconChips','filmIconHint',
-   'marginModeSeg',
+   'marginModeSeg','blankHint','textCard','textSizeWrap',
    'dateStyleRow','dateStyleSeg','dateStyleVal','logoStyleRow','logoStyleSeg','logoStyleVal','brandSeg','logoHint','refillBtn','exifState','textBadge','applyMemoRow','applyMemoBtn',
    'saveBtn','shareBtn','modal','sheetSingle','sheetBatch',
    'outImg','outInfo','downloadBtn','shareSheetBtn','closeBtn',
@@ -2016,6 +2052,9 @@
     // ── 좌우 여백 문구 (사진 바깥 · 하단 여백이 좁아도 항상 그린다)
     drawSideTexts(ctx, L);
 
+    // ── 여백만: 문구·메모·로고·필름통·날짜 스탬프를 하나도 그리지 않고 여백만 남긴다
+    if (st.marginMode === 'blank'){ ctx.restore(); return; }
+
     // ── 필름 스탬프 (사진 안쪽 오른쪽 아래 · 데이터백 인화)
     var dateRaw = st.showDate ? cleanStr(item.date) : '';
     var filmDate = (st.dateStyle === 'film' && dateRaw) ? dateRaw : '';
@@ -2950,12 +2989,23 @@
     savePrefs();
   }
 
-  // 여백 배치(하단 여백 / 좌우 여백) 세그먼트 — 맨 위에서 가장 먼저 고르는 항목
+  // 여백 배치(하단 여백 / 좌우 여백 / 여백만) 세그먼트 — 맨 위에서 가장 먼저 고르는 항목
   function syncMarginMode(){
-    var on = !!state.showSide;
     Array.prototype.forEach.call(els.marginModeSeg.querySelectorAll('button[data-margin]'), function(b){
-      b.setAttribute('aria-pressed', ((b.dataset.margin === 'side') === on) ? 'true' : 'false');
+      b.setAttribute('aria-pressed', (b.dataset.margin === state.marginMode) ? 'true' : 'false');
     });
+    if (els.blankHint) els.blankHint.hidden = state.marginMode !== 'blank';
+  }
+
+  // 여백 배치 바꾸기 — 화면(숨길 카드·잠글 칸)과 그림을 한 번에 맞춘다
+  function setMarginMode(mode){
+    if (!MARGIN_MODE_SET[mode] || mode === state.marginMode) return;
+    state.marginMode = mode;
+    state.showSide = mode === 'side';
+    syncSideUI();
+    syncLogoStyleUI();
+    savePrefs();
+    scheduleRender();
   }
 
   // 필름통 선택 칩 — 칩마다 그 색으로 칠한 작은 필름통(미리보기)을 붙인다
@@ -2993,14 +3043,20 @@
     });
   }
 
-  // 좌우 여백 문구 ON/OFF — 세그먼트·입력칸과 하단 항목의 사용 가능 여부를 한 번에 맞춘다
+  // 여백 배치에 따라 세그먼트·입력칸·하단 항목의 사용 가능 여부를 한 번에 맞춘다
   function syncSideUI(){
     var on = !!state.showSide;
+    var blank = state.marginMode === 'blank';
     els.sideFields.hidden = !on;
     syncMarginMode();
 
-    // 좌우 여백 모드에서는 하단 여백·하단 문구(카메라·정보·메모)를 쓰지 않는다
+    // 여백만 — 문구 카드와 글씨 크기를 통째로 감춰 남은 설정만 남긴다(화면이 단순해진다)
+    if (els.textCard) els.textCard.hidden = blank;
+    if (els.textSizeWrap) els.textSizeWrap.hidden = blank;
+
+    // 좌우 여백 모드에서만 하단 여백·하단 문구(카메라·정보·메모)를 쓰지 않는다
     // → 슬라이더·입력칸을 잠그고 흐리게 보여 준다 (끄면 그대로 돌아온다)
+    //   여백만 모드는 문구만 빼는 것이라 하단 여백 슬라이더는 그대로 둔다.
     if (els.bottomRow) els.bottomRow.classList.toggle('is-off', on);
     if (els.bottom){
       els.bottom.disabled = on;
@@ -3300,17 +3356,11 @@
     scheduleRender();
   });
 
-  // 여백 배치 — 하단 여백 / 좌우 여백 (맨 위 세그먼트 · 가장 먼저 고르는 항목)
+  // 여백 배치 — 하단 여백 / 좌우 여백 / 여백만 (맨 위 세그먼트 · 가장 먼저 고르는 항목)
   els.marginModeSeg.addEventListener('click', function(e){
     var b = e.target.closest('button[data-margin]');
     if (!b) return;
-    var want = b.dataset.margin === 'side';
-    if (want === !!state.showSide) return;
-    state.showSide = want;
-    syncSideUI();
-    syncLogoStyleUI();
-    savePrefs();
-    scheduleRender();
+    setMarginMode(b.dataset.margin);
   });
 
   els.dateStyleSeg.addEventListener('click', function(e){
